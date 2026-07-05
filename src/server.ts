@@ -1,27 +1,25 @@
-import { createServer } from "node:http";
+import {createServer} from 'node:http';
 
-import { createApp } from "./app.js";
-
-const DEFAULT_PORT = 3000;
-const parsedPort = Number.parseInt(process.env.PORT ?? "", 10);
-const port = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT;
+import {createApp} from './app/create-app.js';
+import {env} from './config/env.js';
+import {logger} from './shared/logger/logger.js';
 
 const server = createServer(createApp());
 
-server.listen(port, () => {
-  console.log(`Chatski API is listening on http://localhost:${port}`);
+server.listen(env.PORT, () => {
+  logger.info({port: env.PORT}, 'Chatski API is listening');
 });
 
 function shutDown(signal: NodeJS.Signals): void {
-  console.log(`${signal} received, shutting down`);
+  logger.info({signal}, 'Shutting down');
 
-  server.close((error) => {
+  server.close(error => {
     if (error) {
-      console.error("Failed to close HTTP server", error);
+      logger.error({err: error}, 'Failed to close HTTP server');
       process.exitCode = 1;
     }
   });
 }
 
-process.once("SIGINT", shutDown);
-process.once("SIGTERM", shutDown);
+process.once('SIGINT', shutDown);
+process.once('SIGTERM', shutDown);
