@@ -1,27 +1,54 @@
-import { createServer } from "node:http";
+import {createServer} from 'node:http';
 
-import { createApp } from "./app.js";
+import {createApp} from './app/create-app.js';
+import {env} from './config/env.js';
+import {logger} from './shared/logger/logger.js';
 
-const DEFAULT_PORT = 3000;
-const parsedPort = Number.parseInt(process.env.PORT ?? "", 10);
-const port = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT;
-
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 const server = createServer(createApp());
+let isShuttingDown = false;
 
-server.listen(port, () => {
-  console.log(`Chatski API is listening on http://localhost:${port}`);
+server.listen(env.PORT, () => {
+  logger.info({port: env.PORT}, 'Chatski API is listening');
 });
 
-function shutDown(signal: NodeJS.Signals): void {
-  console.log(`${signal} received, shutting down`);
+server.on('error', error => {
+  logger.fatal({err: error}, 'HTTP server error');
+  process.exitCode = 1;
+});
 
-  server.close((error) => {
+function shutdown(signal: NodeJS.Signals): void {
+  if (isShuttingDown) {
+    return;
+  }
+
+  isShuttingDown = true;
+  logger.info({signal}, 'Shutting down');
+
+  let forced = false;
+  const shutdownTimeout = setTimeout(() => {
+    forced = true;
+    process.exitCode = 1;
+    logger.error({timeoutMs: SHUTDOWN_TIMEOUT_MS}, 'Forcing HTTP connections to close');
+    server.closeAllConnections();
+  }, SHUTDOWN_TIMEOUT_MS);
+
+  shutdownTimeout.unref();
+
+  server.close(error => {
+    clearTimeout(shutdownTimeout);
+
     if (error) {
-      console.error("Failed to close HTTP server", error);
+      logger.error({err: error}, 'Failed to close HTTP server');
       process.exitCode = 1;
+      return;
     }
+
+    logger.info({forced}, 'HTTP server closed');
   });
+
+  server.closeIdleConnections();
 }
 
-process.once("SIGINT", shutDown);
-process.once("SIGTERM", shutDown);
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
