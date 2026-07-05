@@ -31,8 +31,6 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, next
 
   if (appError.statusCode >= 500) {
     request.log.error({err: error, ...logContext}, 'Request failed');
-  } else {
-    request.log.warn(logContext, 'Request rejected');
   }
 
   response.status(appError.statusCode).json({
