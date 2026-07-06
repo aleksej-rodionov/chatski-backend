@@ -1,0 +1,25 @@
+import {z} from 'zod';
+
+const email = z.string().trim().toLowerCase().email().max(320);
+const password = z.string().min(12).max(128);
+
+export const registerSchema = z.object({
+  email,
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3)
+    .max(32)
+    .regex(/^[a-z0-9_]+$/, 'Username may contain only lowercase letters, numbers and underscores'),
+  password,
+});
+
+export const loginSchema = z.object({email, password});
+
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().min(1),
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;

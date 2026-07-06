@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 10
     env:
       DATABASE_URL: postgresql://chatski:chatski_local_password@127.0.0.1:5432/chatski
+      JWT_ACCESS_SECRET: ci-only-secret-at-least-32-characters
 
     steps:
       - name: Checkout
@@ -47,6 +48,9 @@ jobs:
 
       - name: Typecheck
         run: yarn typecheck
+
+      - name: Test
+        run: yarn test
 
       - name: Build
         run: yarn build

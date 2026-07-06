@@ -12,6 +12,9 @@ const envSchema = z.object({
       url => url.startsWith('postgresql://') || url.startsWith('postgres://'),
       'DATABASE_URL must use the postgresql:// or postgres:// scheme',
     ),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
