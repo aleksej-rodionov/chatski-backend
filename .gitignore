@@ -10,6 +10,7 @@
 node_modules
 dist
 coverage
+/src/generated/prisma
 
 # Local environment files may contain secrets. Keep only documented examples.
 .env
