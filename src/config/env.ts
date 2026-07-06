@@ -6,7 +6,12 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().max(65_535).default(3000),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).optional(),
-  DATABASE_URL: z.url().startsWith('postgresql://'),
+  DATABASE_URL: z
+    .url()
+    .refine(
+      url => url.startsWith('postgresql://') || url.startsWith('postgres://'),
+      'DATABASE_URL must use the postgresql:// or postgres:// scheme',
+    ),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
