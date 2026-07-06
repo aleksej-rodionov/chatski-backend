@@ -2,20 +2,49 @@ import 'dotenv/config';
 
 import {z} from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().max(65_535).default(3000),
-  LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).optional(),
-  DATABASE_URL: z
-    .url()
-    .refine(
-      url => url.startsWith('postgresql://') || url.startsWith('postgres://'),
-      'DATABASE_URL must use the postgresql:// or postgres:// scheme',
-    ),
-  JWT_ACCESS_SECRET: z.string().min(32),
-  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().max(65_535).default(3000),
+    LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).optional(),
+    DATABASE_URL: z
+      .url()
+      .refine(
+        url => url.startsWith('postgresql://') || url.startsWith('postgres://'),
+        'DATABASE_URL must use the postgresql:// or postgres:// scheme',
+      ),
+    JWT_ACCESS_SECRET: z.string().min(32),
+    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    EMAIL_VERIFICATION_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(24),
+    PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(60),
+    CLIENT_URL: z.url().default('http://localhost:3000'),
+    EMAIL_PROVIDER: z.enum(['local', 'mailgun']).default('local'),
+    MAILGUN_API_KEY: z.string().min(1).optional(),
+    MAILGUN_DOMAIN: z
+      .string()
+      .regex(
+        /^(?!https?:\/\/)[a-z0-9.-]+$/i,
+        'MAILGUN_DOMAIN must be a hostname without http:// or https://',
+      )
+      .optional(),
+    MAILGUN_BASE_URL: z.url().optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.EMAIL_PROVIDER !== 'mailgun') {
+      return;
+    }
+
+    for (const key of ['MAILGUN_API_KEY', 'MAILGUN_DOMAIN', 'MAILGUN_BASE_URL'] as const) {
+      if (!value[key]) {
+        context.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} is required when EMAIL_PROVIDER=mailgun`,
+        });
+      }
+    }
+  });
 
 const parsedEnv = envSchema.safeParse(process.env);
 

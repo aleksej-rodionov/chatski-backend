@@ -17,3 +17,4 @@ export type TokenPair = {
 };
 
 export type AuthResponse = TokenPair & {user: PublicUser};
+export type RegistrationResponse = {user: PublicUser};
