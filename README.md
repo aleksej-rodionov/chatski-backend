@@ -53,6 +53,10 @@ curl http://localhost:3000/health
 - `yarn db:down` — остановка PostgreSQL;
 - `yarn db:logs` — просмотр логов PostgreSQL;
 - `yarn db:status` — состояние контейнера и healthcheck.
+- `yarn prisma:generate` — генерация Prisma Client;
+- `yarn prisma:migrate:dev --name <name>` — создание и применение локальной миграции;
+- `yarn prisma:migrate:deploy` — применение готовых миграций при деплое;
+- `yarn prisma:studio` — запуск веб-интерфейса Prisma для просмотра данных.
 
 Для полного удаления локальных данных остановите Compose вместе с volume:
 

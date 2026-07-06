@@ -21,6 +21,8 @@ jobs:
   quality-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://chatski:chatski_local_password@127.0.0.1:5432/chatski
 
     steps:
       - name: Checkout
