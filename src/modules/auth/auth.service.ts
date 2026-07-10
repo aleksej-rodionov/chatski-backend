@@ -4,6 +4,7 @@ import {env} from '../../config/env.js';
 import type {EmailService} from '../../shared/email/email.service.js';
 import {emailService} from '../../shared/email/index.js';
 import {AppError} from '../../shared/errors/app-error.js';
+import {logger} from '../../shared/logger/logger.js';
 import {actionTokenService, type ActionTokenService} from './action-token.service.js';
 import {authRepository, type AuthRepository} from './auth.repository.js';
 import type {LoginInput, RegisterInput} from './auth.schemas.js';
@@ -78,7 +79,7 @@ export class AuthService {
         tokenHash: verificationToken.hash,
         expiresAt: verificationToken.expiresAt,
       });
-      await this.sendVerificationEmail(user, verificationToken.value);
+      await this.trySendVerificationEmail(user, verificationToken.value);
       return {user: toPublicUser(user)};
     } catch (error) {
       if (isUniqueConstraintError(error)) {
@@ -183,6 +184,14 @@ export class AuthService {
 
   private sendVerificationEmail(user: AuthUser, token: string): Promise<void> {
     return this.emails.sendEmailVerification(user, actionUrl('/verify-email', token));
+  }
+
+  private async trySendVerificationEmail(user: AuthUser, token: string): Promise<void> {
+    try {
+      await this.sendVerificationEmail(user, token);
+    } catch (error) {
+      logger.warn({err: error, userId: user.id}, 'Failed to send verification email');
+    }
   }
 
   private async response(user: AuthUser, refreshToken: string): Promise<AuthResponse> {

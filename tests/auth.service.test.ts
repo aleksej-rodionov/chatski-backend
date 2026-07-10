@@ -1,5 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {logger} from '../src/shared/logger/logger.js';
 import type {EmailService} from '../src/shared/email/email.service.js';
 import type {
   ActionTokenData,
@@ -94,6 +95,26 @@ describe('AuthService', () => {
     );
     expect(result.user).not.toHaveProperty('passwordHash');
     expect(result).not.toHaveProperty('accessToken');
+  });
+
+  it('does not fail registration if the verification email cannot be sent', async () => {
+    const dependencies = createDependencies();
+    const loggerWarn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.mocked(dependencies.emails.sendEmailVerification).mockRejectedValue(
+      new Error('Mail provider is unavailable'),
+    );
+
+    const result = await dependencies.service.register({
+      email: user.email,
+      username: user.username,
+      password: 'secure-password',
+    });
+
+    expect(result.user).toMatchObject({email: user.email});
+    expect(loggerWarn).toHaveBeenCalledWith(
+      expect.objectContaining({userId: user.id}),
+      'Failed to send verification email',
+    );
   });
 
   it('rejects login until email is verified', async () => {
