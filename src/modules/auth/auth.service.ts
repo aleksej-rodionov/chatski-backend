@@ -163,12 +163,15 @@ export class AuthService {
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
+    const tokenHash = this.actionTokens.hash(token);
+    const now = new Date();
+    const hasValidToken = await this.repository.hasValidPasswordResetToken(tokenHash, now);
+    if (!hasValidToken) {
+      throw INVALID_PASSWORD_RESET_TOKEN;
+    }
+
     const passwordHash = await this.passwords.hash(newPassword);
-    const reset = await this.repository.resetPassword(
-      this.actionTokens.hash(token),
-      passwordHash,
-      new Date(),
-    );
+    const reset = await this.repository.resetPassword(tokenHash, passwordHash, new Date());
     if (!reset) {
       throw INVALID_PASSWORD_RESET_TOKEN;
     }

@@ -19,6 +19,7 @@ export interface AuthRepository {
   revokeRefreshToken(tokenHash: string): Promise<void>;
   replaceActionToken(userId: string, token: NewActionToken): Promise<void>;
   verifyEmail(tokenHash: string, now: Date): Promise<boolean>;
+  hasValidPasswordResetToken(tokenHash: string, now: Date): Promise<boolean>;
   resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
 }
 
@@ -63,11 +64,13 @@ export const authRepository: AuthRepository = {
     await prisma.refreshToken.deleteMany({where: {tokenHash}});
   },
 
-  replaceActionToken: (userId, token) =>
-    prisma.$transaction(async transaction => {
-      await transaction.actionToken.deleteMany({where: {userId, purpose: token.purpose}});
-      await transaction.actionToken.create({data: {...token, userId}});
-    }),
+  replaceActionToken: async (userId, token) => {
+    await prisma.actionToken.upsert({
+      where: {userId_purpose: {userId, purpose: token.purpose}},
+      create: {...token, userId},
+      update: {tokenHash: token.tokenHash, expiresAt: token.expiresAt},
+    });
+  },
 
   verifyEmail: (tokenHash, now) =>
     prisma.$transaction(async transaction => {
@@ -85,6 +88,12 @@ export const authRepository: AuthRepository = {
       await transaction.user.update({where: {id: token.userId}, data: {emailVerified: true}});
       return true;
     }),
+
+  hasValidPasswordResetToken: async (tokenHash, now) => {
+    const token = await prisma.actionToken.findUnique({where: {tokenHash}});
+
+    return Boolean(token && token.purpose === 'PASSWORD_RESET' && token.expiresAt > now);
+  },
 
   resetPassword: (tokenHash, passwordHash, now) =>
     prisma.$transaction(async transaction => {

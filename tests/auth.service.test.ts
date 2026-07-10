@@ -43,6 +43,7 @@ function createDependencies() {
     revokeRefreshToken: vi.fn().mockResolvedValue(undefined),
     replaceActionToken: vi.fn().mockResolvedValue(undefined),
     verifyEmail: vi.fn().mockResolvedValue(true),
+    hasValidPasswordResetToken: vi.fn().mockResolvedValue(true),
     resetPassword: vi.fn().mockResolvedValue(true),
   };
   const passwords: PasswordService = {
@@ -201,11 +202,30 @@ describe('AuthService', () => {
     await dependencies.service.resetPassword('submitted-token', 'new-secure-password');
 
     expect(dependencies.passwords.hash).toHaveBeenCalledWith('new-secure-password');
+    expect(dependencies.repository.hasValidPasswordResetToken).toHaveBeenCalledWith(
+      'submitted-action-token-hash',
+      expect.any(Date),
+    );
     expect(dependencies.repository.resetPassword).toHaveBeenCalledWith(
       'submitted-action-token-hash',
       user.passwordHash,
       expect.any(Date),
     );
+  });
+
+  it('rejects invalid password-reset tokens before hashing the new password', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.hasValidPasswordResetToken).mockResolvedValue(false);
+
+    await expect(
+      dependencies.service.resetPassword('invalid-token', 'new-secure-password'),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_PASSWORD_RESET_TOKEN',
+    });
+
+    expect(dependencies.passwords.hash).not.toHaveBeenCalled();
+    expect(dependencies.repository.resetPassword).not.toHaveBeenCalled();
   });
 
   it('rotates a valid refresh token', async () => {
