@@ -21,5 +21,15 @@ export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),
 });
 
+export const emailSchema = z.object({email});
+
+export const actionTokenSchema = z.object({token: z.string().min(1)});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  newPassword: password,
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

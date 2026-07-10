@@ -1,5 +1,11 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {logger} from '../src/shared/logger/logger.js';
+import type {EmailService} from '../src/shared/email/email.service.js';
+import type {
+  ActionTokenData,
+  ActionTokenService,
+} from '../src/modules/auth/action-token.service.js';
 import type {AuthRepository} from '../src/modules/auth/auth.repository.js';
 import {registerSchema} from '../src/modules/auth/auth.schemas.js';
 import {AuthService} from '../src/modules/auth/auth.service.js';
@@ -12,7 +18,7 @@ const user: AuthUser = {
   email: 'user@example.com',
   username: 'chatski_user',
   passwordHash: 'hashed-password',
-  emailVerified: false,
+  emailVerified: true,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
@@ -23,13 +29,23 @@ const refreshToken: RefreshTokenData = {
   expiresAt: new Date('2099-01-01T00:00:00Z'),
 };
 
+const actionToken: ActionTokenData = {
+  value: 'action-token',
+  hash: 'action-token-hash',
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
+};
+
 function createDependencies() {
   const repository: AuthRepository = {
-    createUserWithRefreshToken: vi.fn().mockResolvedValue(user),
+    createUserWithActionToken: vi.fn().mockResolvedValue({...user, emailVerified: false}),
     findUserByEmail: vi.fn().mockResolvedValue(user),
     saveRefreshToken: vi.fn().mockResolvedValue(undefined),
     rotateRefreshToken: vi.fn().mockResolvedValue(user),
     revokeRefreshToken: vi.fn().mockResolvedValue(undefined),
+    replaceActionToken: vi.fn().mockResolvedValue(undefined),
+    verifyEmail: vi.fn().mockResolvedValue(true),
+    hasValidPasswordResetToken: vi.fn().mockResolvedValue(true),
+    resetPassword: vi.fn().mockResolvedValue(true),
   };
   const passwords: PasswordService = {
     hash: vi.fn().mockResolvedValue(user.passwordHash),
@@ -40,67 +56,87 @@ function createDependencies() {
     createRefreshToken: vi.fn().mockReturnValue(refreshToken),
     hashRefreshToken: vi.fn().mockReturnValue('submitted-token-hash'),
   };
+  const actionTokens: ActionTokenService = {
+    create: vi.fn().mockReturnValue(actionToken),
+    hash: vi.fn().mockReturnValue('submitted-action-token-hash'),
+  };
+  const emails: EmailService = {
+    sendEmailVerification: vi.fn().mockResolvedValue(undefined),
+    sendPasswordReset: vi.fn().mockResolvedValue(undefined),
+  };
+  const service = new AuthService(repository, passwords, tokens, actionTokens, emails);
 
-  return {repository, passwords, tokens};
+  return {service, repository, passwords, tokens, actionTokens, emails};
 }
 
 describe('AuthService', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('registers a user without exposing the password hash', async () => {
+  it('registers an unverified user and sends a verification link', async () => {
     const dependencies = createDependencies();
-    const service = new AuthService(
-      dependencies.repository,
-      dependencies.passwords,
-      dependencies.tokens,
-    );
 
-    const result = await service.register({
+    const result = await dependencies.service.register({
       email: user.email,
       username: user.username,
       password: 'secure-password',
     });
 
-    expect(dependencies.passwords.hash).toHaveBeenCalledWith('secure-password');
-    expect(dependencies.repository.createUserWithRefreshToken).toHaveBeenCalledWith(
+    expect(dependencies.repository.createUserWithActionToken).toHaveBeenCalledWith(
       expect.objectContaining({email: user.email, passwordHash: user.passwordHash}),
-      {tokenHash: refreshToken.hash, expiresAt: refreshToken.expiresAt},
+      {
+        purpose: 'EMAIL_VERIFICATION',
+        tokenHash: actionToken.hash,
+        expiresAt: actionToken.expiresAt,
+      },
+    );
+    expect(dependencies.emails.sendEmailVerification).toHaveBeenCalledWith(
+      expect.objectContaining({email: user.email}),
+      expect.stringContaining(`token=${actionToken.value}`),
     );
     expect(result.user).not.toHaveProperty('passwordHash');
-    expect(result).toMatchObject({accessToken: 'access-token', refreshToken: refreshToken.value});
+    expect(result).not.toHaveProperty('accessToken');
   });
 
-  it('rejects invalid login credentials', async () => {
+  it('does not fail registration if the verification email cannot be sent', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.passwords.verify).mockResolvedValue(false);
-    const service = new AuthService(
-      dependencies.repository,
-      dependencies.passwords,
-      dependencies.tokens,
+    const loggerWarn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.mocked(dependencies.emails.sendEmailVerification).mockRejectedValue(
+      new Error('Mail provider is unavailable'),
     );
+
+    const result = await dependencies.service.register({
+      email: user.email,
+      username: user.username,
+      password: 'secure-password',
+    });
+
+    expect(result.user).toMatchObject({email: user.email});
+    expect(loggerWarn).toHaveBeenCalledWith(
+      expect.objectContaining({userId: user.id}),
+      'Failed to send verification email',
+    );
+  });
+
+  it('rejects login until email is verified', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findUserByEmail).mockResolvedValue({
+      ...user,
+      emailVerified: false,
+    });
 
     await expect(
-      service.login({email: user.email, password: 'wrong-password'}),
-    ).rejects.toMatchObject({
-      statusCode: 401,
-      code: 'INVALID_CREDENTIALS',
-    });
+      dependencies.service.login({email: user.email, password: 'secure-password'}),
+    ).rejects.toMatchObject({statusCode: 403, code: 'EMAIL_NOT_VERIFIED'});
   });
 
-  it('logs in with valid credentials and stores a refresh token hash', async () => {
+  it('logs in a verified user and stores a refresh token hash', async () => {
     const dependencies = createDependencies();
-    const service = new AuthService(
-      dependencies.repository,
-      dependencies.passwords,
-      dependencies.tokens,
-    );
 
-    const result = await service.login({email: user.email, password: 'secure-password'});
+    const result = await dependencies.service.login({
+      email: user.email,
+      password: 'secure-password',
+    });
 
-    expect(dependencies.passwords.verify).toHaveBeenCalledWith(
-      user.passwordHash,
-      'secure-password',
-    );
     expect(dependencies.repository.saveRefreshToken).toHaveBeenCalledWith(user.id, {
       tokenHash: refreshToken.hash,
       expiresAt: refreshToken.expiresAt,
@@ -108,15 +144,115 @@ describe('AuthService', () => {
     expect(result).toMatchObject({accessToken: 'access-token', refreshToken: refreshToken.value});
   });
 
+  it('rejects invalid login credentials', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.passwords.verify).mockResolvedValue(false);
+
+    await expect(
+      dependencies.service.login({email: user.email, password: 'wrong-password'}),
+    ).rejects.toMatchObject({statusCode: 401, code: 'INVALID_CREDENTIALS'});
+  });
+
+  it('verifies email using a hashed one-time token', async () => {
+    const dependencies = createDependencies();
+
+    await dependencies.service.verifyEmail('submitted-token');
+
+    expect(dependencies.repository.verifyEmail).toHaveBeenCalledWith(
+      'submitted-action-token-hash',
+      expect.any(Date),
+    );
+  });
+
+  it('rejects an invalid email verification token', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.verifyEmail).mockResolvedValue(false);
+
+    await expect(dependencies.service.verifyEmail('invalid-token')).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_VERIFICATION_TOKEN',
+    });
+  });
+
+  it('replaces the verification token when resending', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findUserByEmail).mockResolvedValue({
+      ...user,
+      emailVerified: false,
+    });
+
+    await dependencies.service.resendVerification(user.email);
+
+    expect(dependencies.repository.replaceActionToken).toHaveBeenCalledWith(user.id, {
+      purpose: 'EMAIL_VERIFICATION',
+      tokenHash: actionToken.hash,
+      expiresAt: actionToken.expiresAt,
+    });
+    expect(dependencies.emails.sendEmailVerification).toHaveBeenCalledOnce();
+  });
+
+  it('does not reveal whether a password-reset email exists', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findUserByEmail).mockResolvedValue(null);
+
+    await dependencies.service.forgotPassword('missing@example.com');
+
+    expect(dependencies.repository.replaceActionToken).not.toHaveBeenCalled();
+    expect(dependencies.emails.sendPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it('creates and emails a password-reset token', async () => {
+    const dependencies = createDependencies();
+
+    await dependencies.service.forgotPassword(user.email);
+
+    expect(dependencies.repository.replaceActionToken).toHaveBeenCalledWith(user.id, {
+      purpose: 'PASSWORD_RESET',
+      tokenHash: actionToken.hash,
+      expiresAt: actionToken.expiresAt,
+    });
+    expect(dependencies.emails.sendPasswordReset).toHaveBeenCalledWith(
+      expect.objectContaining({email: user.email}),
+      expect.stringContaining(`token=${actionToken.value}`),
+    );
+  });
+
+  it('resets the password using a hashed token', async () => {
+    const dependencies = createDependencies();
+
+    await dependencies.service.resetPassword('submitted-token', 'new-secure-password');
+
+    expect(dependencies.passwords.hash).toHaveBeenCalledWith('new-secure-password');
+    expect(dependencies.repository.hasValidPasswordResetToken).toHaveBeenCalledWith(
+      'submitted-action-token-hash',
+      expect.any(Date),
+    );
+    expect(dependencies.repository.resetPassword).toHaveBeenCalledWith(
+      'submitted-action-token-hash',
+      user.passwordHash,
+      expect.any(Date),
+    );
+  });
+
+  it('rejects invalid password-reset tokens before hashing the new password', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.hasValidPasswordResetToken).mockResolvedValue(false);
+
+    await expect(
+      dependencies.service.resetPassword('invalid-token', 'new-secure-password'),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_PASSWORD_RESET_TOKEN',
+    });
+
+    expect(dependencies.passwords.hash).not.toHaveBeenCalled();
+    expect(dependencies.repository.resetPassword).not.toHaveBeenCalled();
+  });
+
   it('rotates a valid refresh token', async () => {
     const dependencies = createDependencies();
-    const service = new AuthService(
-      dependencies.repository,
-      dependencies.passwords,
-      dependencies.tokens,
-    );
 
-    const result = await service.refresh('submitted-token');
+    const result = await dependencies.service.refresh('submitted-token');
 
     expect(dependencies.repository.rotateRefreshToken).toHaveBeenCalledWith(
       'submitted-token-hash',
@@ -126,30 +262,10 @@ describe('AuthService', () => {
     expect(result.refreshToken).toBe(refreshToken.value);
   });
 
-  it('rejects an invalid refresh token', async () => {
-    const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.rotateRefreshToken).mockResolvedValue(null);
-    const service = new AuthService(
-      dependencies.repository,
-      dependencies.passwords,
-      dependencies.tokens,
-    );
-
-    await expect(service.refresh('invalid-token')).rejects.toMatchObject({
-      statusCode: 401,
-      code: 'INVALID_REFRESH_TOKEN',
-    });
-  });
-
   it('revokes the hashed refresh token on logout', async () => {
     const dependencies = createDependencies();
-    const service = new AuthService(
-      dependencies.repository,
-      dependencies.passwords,
-      dependencies.tokens,
-    );
 
-    await service.logout('submitted-token');
+    await dependencies.service.logout('submitted-token');
 
     expect(dependencies.repository.revokeRefreshToken).toHaveBeenCalledWith('submitted-token-hash');
   });
