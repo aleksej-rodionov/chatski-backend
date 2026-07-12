@@ -46,6 +46,8 @@ function toPublicConversation(conversation: ConversationWithRelations): PublicCo
 export interface ConversationsRepository {
   findExistingUserIds(userIds: string[]): Promise<string[]>;
   createConversation(creatorId: string, participantIds: string[]): Promise<PublicConversation>;
+  addParticipants(conversationId: string, participantIds: string[]): Promise<PublicConversation>;
+  leaveConversation(conversationId: string, userId: string): Promise<boolean>;
   findConversationsByUserId(userId: string): Promise<PublicConversation[]>;
   findConversationByIdForUser(
     conversationId: string,
@@ -77,6 +79,30 @@ export const conversationsRepository: ConversationsRepository = {
     });
 
     return toPublicConversation(conversation);
+  },
+
+  addParticipants: async (conversationId, participantIds) => {
+    const conversation = await prisma.$transaction(async transaction => {
+      await transaction.conversationParticipant.createMany({
+        data: participantIds.map(userId => ({conversationId, userId})),
+        skipDuplicates: true,
+      });
+
+      return transaction.conversation.findUniqueOrThrow({
+        where: {id: conversationId},
+        include: publicConversationInclude,
+      });
+    });
+
+    return toPublicConversation(conversation);
+  },
+
+  leaveConversation: async (conversationId, userId) => {
+    const deleted = await prisma.conversationParticipant.deleteMany({
+      where: {conversationId, userId},
+    });
+
+    return deleted.count === 1;
   },
 
   findConversationsByUserId: async userId => {

@@ -1,7 +1,7 @@
 import {AppError} from '../../shared/errors/app-error.js';
 import {NotFoundError} from '../../shared/errors/not-found-error.js';
 import {conversationsRepository, type ConversationsRepository} from './conversations.repository.js';
-import type {CreateConversationInput} from './conversations.schemas.js';
+import type {AddParticipantsInput, CreateConversationInput} from './conversations.schemas.js';
 import type {PublicConversation} from './conversations.types.js';
 
 const PARTICIPANT_NOT_FOUND = new AppError(
@@ -12,6 +12,12 @@ const PARTICIPANT_NOT_FOUND = new AppError(
 
 export interface ConversationsService {
   createConversation(userId: string, input: CreateConversationInput): Promise<PublicConversation>;
+  addParticipants(
+    userId: string,
+    conversationId: string,
+    input: AddParticipantsInput,
+  ): Promise<PublicConversation>;
+  leaveConversation(userId: string, conversationId: string): Promise<void>;
   findMyConversations(userId: string): Promise<PublicConversation[]>;
   findConversation(userId: string, conversationId: string): Promise<PublicConversation>;
 }
@@ -33,6 +39,28 @@ export class DefaultConversationsService implements ConversationsService {
     return this.repository.createConversation(userId, participantIds);
   }
 
+  async addParticipants(
+    userId: string,
+    conversationId: string,
+    input: AddParticipantsInput,
+  ): Promise<PublicConversation> {
+    await this.ensureParticipant(userId, conversationId);
+
+    const participantIds = Array.from(new Set(input.participantIds));
+    const existingUserIds = await this.repository.findExistingUserIds(participantIds);
+
+    if (existingUserIds.length !== participantIds.length) {
+      throw PARTICIPANT_NOT_FOUND;
+    }
+
+    return this.repository.addParticipants(conversationId, participantIds);
+  }
+
+  async leaveConversation(userId: string, conversationId: string): Promise<void> {
+    await this.ensureParticipant(userId, conversationId);
+    await this.repository.leaveConversation(conversationId, userId);
+  }
+
   findMyConversations(userId: string): Promise<PublicConversation[]> {
     return this.repository.findConversationsByUserId(userId);
   }
@@ -44,6 +72,13 @@ export class DefaultConversationsService implements ConversationsService {
     }
 
     return conversation;
+  }
+
+  private async ensureParticipant(userId: string, conversationId: string): Promise<void> {
+    const conversation = await this.repository.findConversationByIdForUser(conversationId, userId);
+    if (!conversation) {
+      throw new NotFoundError('Conversation not found');
+    }
   }
 }
 
