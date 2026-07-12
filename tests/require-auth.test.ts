@@ -100,4 +100,17 @@ describe('requireAuth', () => {
     expect(request.user).toEqual(user);
     expect(dependencies.next).toHaveBeenCalledWith();
   });
+
+  it('accepts case-insensitive bearer schemes', async () => {
+    const dependencies = createDependencies();
+    const request = requestWithAuthorization('bearer valid-token') as Request & {
+      user?: PublicUser;
+    };
+
+    await dependencies.middleware(request, dependencies.response, dependencies.next);
+
+    expect(dependencies.tokens.verifyAccessToken).toHaveBeenCalledWith('valid-token');
+    expect(request.user).toEqual(user);
+    expect(dependencies.next).toHaveBeenCalledWith();
+  });
 });

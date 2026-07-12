@@ -22,7 +22,7 @@ function extractBearerToken(authorization: string | undefined): string | null {
   }
 
   const [scheme, token, extra] = authorization.trim().split(/\s+/);
-  if (scheme !== 'Bearer' || !token || extra) {
+  if (scheme?.toLowerCase() !== 'bearer' || !token || extra) {
     return null;
   }
 
