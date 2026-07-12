@@ -83,10 +83,17 @@ export const conversationsRepository: ConversationsRepository = {
 
   addParticipants: async (conversationId, participantIds) => {
     const conversation = await prisma.$transaction(async transaction => {
-      await transaction.conversationParticipant.createMany({
+      const created = await transaction.conversationParticipant.createMany({
         data: participantIds.map(userId => ({conversationId, userId})),
         skipDuplicates: true,
       });
+
+      if (created.count > 0) {
+        await transaction.conversation.update({
+          where: {id: conversationId},
+          data: {updatedAt: new Date()},
+        });
+      }
 
       return transaction.conversation.findUniqueOrThrow({
         where: {id: conversationId},
@@ -97,13 +104,21 @@ export const conversationsRepository: ConversationsRepository = {
     return toPublicConversation(conversation);
   },
 
-  leaveConversation: async (conversationId, userId) => {
-    const deleted = await prisma.conversationParticipant.deleteMany({
-      where: {conversationId, userId},
-    });
+  leaveConversation: (conversationId, userId) =>
+    prisma.$transaction(async transaction => {
+      const deleted = await transaction.conversationParticipant.deleteMany({
+        where: {conversationId, userId},
+      });
 
-    return deleted.count === 1;
-  },
+      if (deleted.count === 1) {
+        await transaction.conversation.update({
+          where: {id: conversationId},
+          data: {updatedAt: new Date()},
+        });
+      }
+
+      return deleted.count === 1;
+    }),
 
   findConversationsByUserId: async userId => {
     const conversations = await prisma.conversation.findMany({
