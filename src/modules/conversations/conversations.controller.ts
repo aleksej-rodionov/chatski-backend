@@ -2,7 +2,11 @@ import type {RequestHandler} from 'express';
 
 import type {AuthenticatedRequest} from '../../shared/http/authenticated-request.js';
 import {conversationsService} from './conversations.service.js';
-import type {ConversationIdParams, CreateConversationInput} from './conversations.schemas.js';
+import type {
+  AddParticipantsInput,
+  ConversationIdParams,
+  CreateConversationInput,
+} from './conversations.schemas.js';
 
 export const createConversation: RequestHandler = async (request, response) => {
   const conversation = await conversationsService.createConversation(
@@ -29,4 +33,22 @@ export const getConversation: RequestHandler = async (request, response) => {
   );
 
   response.json({conversation});
+};
+
+export const addParticipants: RequestHandler = async (request, response) => {
+  const {id} = request.params as ConversationIdParams;
+  const conversation = await conversationsService.addParticipants(
+    (request as AuthenticatedRequest).user.id,
+    id,
+    request.body as AddParticipantsInput,
+  );
+
+  response.json({conversation});
+};
+
+export const leaveConversation: RequestHandler = async (request, response) => {
+  const {id} = request.params as ConversationIdParams;
+  await conversationsService.leaveConversation((request as AuthenticatedRequest).user.id, id);
+
+  response.status(204).send();
 };
