@@ -17,6 +17,7 @@ type RateLimitEntry = {
 export type RateLimiterOptions = {
   windowMs: number;
   maxRequests: number;
+  cleanupIntervalMs?: number;
   now?: () => number;
   store?: Map<string, RateLimitEntry>;
 };
@@ -32,11 +33,25 @@ function rateLimitKey(request: Request): string {
 export function createRateLimiter({
   windowMs,
   maxRequests,
+  cleanupIntervalMs = windowMs,
   now = Date.now,
   store = new Map<string, RateLimitEntry>(),
 }: RateLimiterOptions): RequestHandler {
+  let nextCleanupAt = now() + cleanupIntervalMs;
+
   return (request, response, next) => {
     const currentTime = now();
+
+    if (currentTime >= nextCleanupAt) {
+      for (const [storedKey, storedEntry] of store.entries()) {
+        if (storedEntry.resetAt <= currentTime) {
+          store.delete(storedKey);
+        }
+      }
+
+      nextCleanupAt = currentTime + cleanupIntervalMs;
+    }
+
     const key = rateLimitKey(request);
     const current = store.get(key);
     const entry =

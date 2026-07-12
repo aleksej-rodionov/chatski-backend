@@ -83,4 +83,27 @@ describe('createRateLimiter', () => {
     expect(next).toHaveBeenNthCalledWith(1);
     expect(next).toHaveBeenNthCalledWith(2);
   });
+
+  it('evicts expired buckets during cleanup', () => {
+    let currentTime = 0;
+    const store = new Map();
+    const limiter = createRateLimiter({
+      windowMs: 60_000,
+      maxRequests: 1,
+      cleanupIntervalMs: 60_000,
+      now: () => currentTime,
+      store,
+    });
+    const response = createResponse();
+    const next = vi.fn() as NextFunction;
+
+    limiter(createRequest('/login', '127.0.0.1'), response, next);
+    limiter(createRequest('/register', '127.0.0.2'), response, next);
+    expect(store.size).toBe(2);
+
+    currentTime = 60_001;
+    limiter(createRequest('/forgot-password', '127.0.0.3'), response, next);
+
+    expect(store.size).toBe(1);
+  });
 });

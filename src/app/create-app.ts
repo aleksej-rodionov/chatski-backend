@@ -10,7 +10,7 @@ export function createApp(): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', env.TRUST_PROXY);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.use(httpLogger);
   app.use(express.json());
   app.use(appRouter);
