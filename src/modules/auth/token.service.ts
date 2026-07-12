@@ -1,6 +1,6 @@
 import {createHash, randomBytes} from 'node:crypto';
 
-import {SignJWT} from 'jose';
+import {jwtVerify, SignJWT} from 'jose';
 
 import {env} from '../../config/env.js';
 import type {AuthUser} from './auth.types.js';
@@ -11,8 +11,15 @@ export type RefreshTokenData = {
   expiresAt: Date;
 };
 
+export type AccessTokenPayload = {
+  userId: string;
+  email: string;
+  username: string;
+};
+
 export interface TokenService {
   createAccessToken(user: AuthUser): Promise<string>;
+  verifyAccessToken(token: string): Promise<AccessTokenPayload | null>;
   createRefreshToken(): RefreshTokenData;
   hashRefreshToken(token: string): string;
 }
@@ -31,6 +38,28 @@ export class JwtTokenService implements TokenService {
       .setIssuedAt()
       .setExpirationTime(`${env.ACCESS_TOKEN_TTL_SECONDS}s`)
       .sign(this.secret);
+  }
+
+  async verifyAccessToken(token: string): Promise<AccessTokenPayload | null> {
+    try {
+      const {payload} = await jwtVerify(token, this.secret);
+
+      if (
+        typeof payload.sub !== 'string' ||
+        typeof payload.email !== 'string' ||
+        typeof payload.username !== 'string'
+      ) {
+        return null;
+      }
+
+      return {
+        userId: payload.sub,
+        email: payload.email,
+        username: payload.username,
+      };
+    } catch {
+      return null;
+    }
   }
 
   createRefreshToken(): RefreshTokenData {
