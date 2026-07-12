@@ -1,26 +1,20 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import type {PublicUser} from '../src/modules/auth/auth.types.js';
 import type {ConversationsRepository} from '../src/modules/conversations/conversations.repository.js';
 import {DefaultConversationsService} from '../src/modules/conversations/conversations.service.js';
-import type {PublicConversation} from '../src/modules/conversations/conversations.types.js';
+import type {
+  ConversationUser,
+  PublicConversation,
+} from '../src/modules/conversations/conversations.types.js';
 
-const creator: PublicUser = {
+const creator: ConversationUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
-  email: 'creator@example.com',
   username: 'creator',
-  emailVerified: true,
-  createdAt: new Date('2026-01-01T00:00:00Z'),
-  updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
 
-const participant: PublicUser = {
+const participant: ConversationUser = {
   id: '45b87159-58fb-420c-87e1-8343f702c9dc',
-  email: 'participant@example.com',
   username: 'participant',
-  emailVerified: true,
-  createdAt: new Date('2026-01-01T00:00:00Z'),
-  updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
 
 const conversation: PublicConversation = {
@@ -66,6 +60,8 @@ describe('ConversationsService', () => {
       participant.id,
     ]);
     expect(result).toEqual(conversation);
+    expect(result.creator).not.toHaveProperty('email');
+    expect(result.participants[0]).not.toHaveProperty('email');
   });
 
   it('rejects conversations with missing participants', async () => {

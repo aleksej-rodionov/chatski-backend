@@ -1,13 +1,16 @@
-import type {PublicUser} from '../auth/auth.types.js';
+export type ConversationUser = {
+  id: string;
+  username: string;
+};
 
-export type ConversationParticipant = PublicUser & {
+export type ConversationParticipant = ConversationUser & {
   joinedAt: Date;
 };
 
 export type PublicConversation = {
   id: string;
   creatorId: string;
-  creator: PublicUser;
+  creator: ConversationUser;
   participants: ConversationParticipant[];
   createdAt: Date;
   updatedAt: Date;

@@ -1,21 +1,17 @@
 import {prisma} from '../../shared/database/prisma.js';
 import type {PublicConversation} from './conversations.types.js';
 
-const publicUserSelect = {
+const conversationUserSelect = {
   id: true,
-  email: true,
   username: true,
-  emailVerified: true,
-  createdAt: true,
-  updatedAt: true,
 } as const;
 
 const publicConversationInclude = {
-  creator: {select: publicUserSelect},
+  creator: {select: conversationUserSelect},
   participants: {
     select: {
       joinedAt: true,
-      user: {select: publicUserSelect},
+      user: {select: conversationUserSelect},
     },
     orderBy: {joinedAt: 'asc'},
   },
