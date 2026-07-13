@@ -1,0 +1,151 @@
+import {createServer, type Server} from 'node:http';
+import type {AddressInfo} from 'node:net';
+
+import WebSocket from 'ws';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import type {PublicUser} from '../src/modules/auth/auth.types.js';
+import type {TokenService} from '../src/modules/auth/token.service.js';
+import type {UsersService} from '../src/modules/users/users.service.js';
+import {RealtimeConnectionRegistry} from '../src/modules/realtime/realtime-connection-registry.js';
+import {
+  attachRealtimeServer,
+  type RealtimeServer,
+} from '../src/modules/realtime/realtime-server.js';
+import type {RealtimeMessageDispatcher} from '../src/modules/realtime/realtime-message-dispatcher.js';
+
+const user: PublicUser = {
+  id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
+  email: 'user@example.com',
+  username: 'user',
+  emailVerified: true,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  updatedAt: new Date('2026-01-01T00:00:00Z'),
+};
+
+function waitForOpen(socket: WebSocket): Promise<void> {
+  return new Promise((resolve, reject) => {
+    socket.once('open', () => resolve());
+    socket.once('error', reject);
+  });
+}
+
+function waitForClose(socket: WebSocket): Promise<void> {
+  return new Promise(resolve => {
+    if (socket.readyState === WebSocket.CLOSED) {
+      resolve();
+      return;
+    }
+
+    socket.once('error', () => resolve());
+    socket.once('close', () => resolve());
+  });
+}
+
+function createDependencies() {
+  const tokens: TokenService = {
+    createAccessToken: vi.fn(),
+    verifyAccessToken: vi
+      .fn()
+      .mockImplementation((token: string) =>
+        Promise.resolve(
+          token === 'valid-token'
+            ? {userId: user.id, email: user.email, username: user.username}
+            : null,
+        ),
+      ),
+    createRefreshToken: vi.fn(),
+    hashRefreshToken: vi.fn(),
+  };
+  const users: UsersService = {
+    findCurrentUser: vi.fn().mockResolvedValue(user),
+  };
+  const registry = new RealtimeConnectionRegistry();
+  const dispatcher: RealtimeMessageDispatcher = {
+    handle: vi.fn().mockResolvedValue(undefined),
+  } as unknown as RealtimeMessageDispatcher;
+
+  return {tokens, users, registry, dispatcher};
+}
+
+describe('attachRealtimeServer', () => {
+  let server: Server;
+  let realtimeServer: RealtimeServer;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    server = createServer();
+    await new Promise<void>(resolve => {
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+
+    const address = server.address() as AddressInfo;
+    baseUrl = `ws://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    await realtimeServer?.close();
+    await new Promise<void>(resolve => {
+      server.close(() => resolve());
+    });
+  });
+
+  it('accepts valid access tokens and dispatches incoming messages', async () => {
+    const dependencies = createDependencies();
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = new WebSocket(`${baseUrl}/ws?accessToken=valid-token`);
+
+    await waitForOpen(socket);
+    socket.send(JSON.stringify({type: 'message.send'}));
+
+    await vi.waitFor(() => {
+      expect(dependencies.dispatcher.handle).toHaveBeenCalledWith(
+        user,
+        expect.any(Object),
+        expect.stringContaining('"message.send"'),
+      );
+    });
+
+    expect(dependencies.registry.count(user.id)).toBe(1);
+    socket.close();
+    await waitForClose(socket);
+  });
+
+  it('rejects missing or invalid tokens', async () => {
+    const dependencies = createDependencies();
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = new WebSocket(`${baseUrl}/ws?accessToken=invalid-token`);
+
+    await waitForClose(socket);
+
+    expect(dependencies.registry.count()).toBe(0);
+    expect(dependencies.dispatcher.handle).not.toHaveBeenCalled();
+  });
+
+  it('removes disconnected sockets and allows reconnecting', async () => {
+    const dependencies = createDependencies();
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const firstSocket = new WebSocket(`${baseUrl}/ws?accessToken=valid-token`);
+
+    await waitForOpen(firstSocket);
+    expect(dependencies.registry.count(user.id)).toBe(1);
+
+    firstSocket.close();
+    await waitForClose(firstSocket);
+    await vi.waitFor(() => {
+      expect(dependencies.registry.count(user.id)).toBe(0);
+    });
+
+    const secondSocket = new WebSocket(`${baseUrl}/ws`, {
+      headers: {Authorization: 'Bearer valid-token'},
+    });
+    await waitForOpen(secondSocket);
+    expect(dependencies.registry.count(user.id)).toBe(1);
+
+    secondSocket.close();
+    await waitForClose(secondSocket);
+    await vi.waitFor(() => {
+      expect(dependencies.registry.count(user.id)).toBe(0);
+    });
+  });
+});

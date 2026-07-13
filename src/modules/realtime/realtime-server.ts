@@ -1,0 +1,131 @@
+import type {Server} from 'node:http';
+import type {IncomingMessage} from 'node:http';
+import type {Duplex} from 'node:stream';
+
+import {WebSocketServer} from 'ws';
+
+import type {PublicUser} from '../auth/auth.types.js';
+import {tokenService, type TokenService} from '../auth/token.service.js';
+import {usersService, type UsersService} from '../users/users.service.js';
+import {logger} from '../../shared/logger/logger.js';
+import {
+  realtimeConnectionRegistry,
+  realtimeMessageDispatcher,
+  type RealtimeMessageDispatcher,
+} from './realtime-message-dispatcher.js';
+import type {RealtimeConnectionRegistry} from './realtime-connection-registry.js';
+
+const WEBSOCKET_PATH = '/ws';
+
+export type RealtimeServer = {
+  close(): Promise<void>;
+};
+
+export type RealtimeServerDependencies = {
+  tokens: TokenService;
+  users: UsersService;
+  registry: RealtimeConnectionRegistry;
+  dispatcher: RealtimeMessageDispatcher;
+};
+
+function unauthorized(socket: Duplex): void {
+  socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+  socket.destroy();
+}
+
+function notFound(socket: Duplex): void {
+  socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+  socket.destroy();
+}
+
+function extractAccessToken(request: IncomingMessage): string | null {
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  const queryToken = url.searchParams.get('accessToken');
+  if (queryToken) {
+    return queryToken;
+  }
+
+  const [scheme, token, extra] = request.headers.authorization?.trim().split(/\s+/) ?? [];
+  if (scheme?.toLowerCase() !== 'bearer' || !token || extra) {
+    return null;
+  }
+
+  return token;
+}
+
+async function authenticate(
+  request: IncomingMessage,
+  tokens: TokenService,
+  users: UsersService,
+): Promise<PublicUser | null> {
+  const accessToken = extractAccessToken(request);
+  if (!accessToken) {
+    return null;
+  }
+
+  const payload = await tokens.verifyAccessToken(accessToken);
+  if (!payload) {
+    return null;
+  }
+
+  return users.findCurrentUser(payload.userId);
+}
+
+export function attachRealtimeServer(
+  server: Server,
+  dependencies: RealtimeServerDependencies = {
+    tokens: tokenService,
+    users: usersService,
+    registry: realtimeConnectionRegistry,
+    dispatcher: realtimeMessageDispatcher,
+  },
+): RealtimeServer {
+  const webSocketServer = new WebSocketServer({noServer: true});
+
+  server.on('upgrade', async (request, socket, head) => {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    if (url.pathname !== WEBSOCKET_PATH) {
+      notFound(socket);
+      return;
+    }
+
+    let user: PublicUser | null;
+    try {
+      user = await authenticate(request, dependencies.tokens, dependencies.users);
+    } catch (error) {
+      logger.error({err: error}, 'Failed to authenticate realtime connection');
+      unauthorized(socket);
+      return;
+    }
+
+    if (!user) {
+      unauthorized(socket);
+      return;
+    }
+
+    webSocketServer.handleUpgrade(request, socket, head, webSocket => {
+      const removeConnection = dependencies.registry.add(user.id, webSocket);
+
+      webSocket.on('message', message => {
+        void dependencies.dispatcher.handle(user, webSocket, message.toString()).catch(error => {
+          logger.error({err: error, userId: user.id}, 'Failed to handle realtime message');
+        });
+      });
+      webSocket.on('close', removeConnection);
+      webSocket.on('error', error => {
+        logger.warn({err: error, userId: user.id}, 'Realtime connection error');
+      });
+    });
+  });
+
+  return {
+    close: () =>
+      new Promise(resolve => {
+        for (const client of webSocketServer.clients) {
+          client.close();
+        }
+
+        webSocketServer.close(() => resolve());
+      }),
+  };
+}

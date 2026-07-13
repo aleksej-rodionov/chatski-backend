@@ -2,11 +2,13 @@ import {createServer} from 'node:http';
 
 import {createApp} from './app/create-app.js';
 import {env} from './config/env.js';
+import {attachRealtimeServer} from './modules/realtime/realtime-server.js';
 import {prisma} from './shared/database/prisma.js';
 import {logger} from './shared/logger/logger.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 const server = createServer(createApp());
+const realtimeServer = attachRealtimeServer(server);
 let isShuttingDown = false;
 
 server.listen(env.PORT, () => {
@@ -41,6 +43,13 @@ function shutdown(signal: NodeJS.Signals): void {
 
     if (error) {
       logger.error({err: error}, 'Failed to close HTTP server');
+      process.exitCode = 1;
+    }
+
+    try {
+      await realtimeServer.close();
+    } catch (realtimeError) {
+      logger.error({err: realtimeError}, 'Failed to close realtime server');
       process.exitCode = 1;
     }
 
