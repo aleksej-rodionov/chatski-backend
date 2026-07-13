@@ -8,6 +8,7 @@ import type {
   ConversationIdParams,
   CreateConversationInput,
   MessagesHistoryQuery,
+  SendMessageInput,
 } from './conversations.schemas.js';
 
 export const createConversation: RequestHandler = async (request, response) => {
@@ -47,6 +48,17 @@ export const listMessages: RequestHandler = async (request, response) => {
   );
 
   response.json(page);
+};
+
+export const sendMessage: RequestHandler = async (request, response) => {
+  const {id} = request.params as ConversationIdParams;
+  const message = await conversationsService.sendMessage(
+    (request as AuthenticatedRequest).user.id,
+    id,
+    request.body as SendMessageInput,
+  );
+
+  response.status(201).json({message});
 };
 
 export const addParticipants: RequestHandler = async (request, response) => {

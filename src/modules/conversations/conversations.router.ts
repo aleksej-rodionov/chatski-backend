@@ -11,12 +11,14 @@ import {
   leaveConversation,
   listMessages,
   listMyConversations,
+  sendMessage,
 } from './conversations.controller.js';
 import {
   addParticipantsSchema,
   conversationIdSchema,
   createConversationSchema,
   messagesHistoryQuerySchema,
+  sendMessageSchema,
 } from './conversations.schemas.js';
 
 export const conversationsRouter = Router();
@@ -41,5 +43,11 @@ conversationsRouter.get(
   validateParams(conversationIdSchema),
   validateQuery(messagesHistoryQuerySchema),
   listMessages,
+);
+conversationsRouter.post(
+  '/:id/messages',
+  validateParams(conversationIdSchema),
+  validateBody(sendMessageSchema),
+  sendMessage,
 );
 conversationsRouter.get('/:id', validateParams(conversationIdSchema), getConversation);

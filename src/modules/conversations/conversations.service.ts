@@ -5,8 +5,9 @@ import type {
   AddParticipantsInput,
   CreateConversationInput,
   MessagesHistoryQuery,
+  SendMessageInput,
 } from './conversations.schemas.js';
-import type {MessagesPage, PublicConversation} from './conversations.types.js';
+import type {MessagesPage, PublicConversation, PublicMessage} from './conversations.types.js';
 
 const PARTICIPANT_NOT_FOUND = new AppError(
   400,
@@ -29,6 +30,11 @@ export interface ConversationsService {
     conversationId: string,
     query: MessagesHistoryQuery,
   ): Promise<MessagesPage>;
+  sendMessage(
+    userId: string,
+    conversationId: string,
+    input: SendMessageInput,
+  ): Promise<PublicMessage>;
 }
 
 export class DefaultConversationsService implements ConversationsService {
@@ -107,6 +113,16 @@ export class DefaultConversationsService implements ConversationsService {
           ? {beforeCreatedAt: lastMessage.createdAt, beforeId: lastMessage.id}
           : null,
     };
+  }
+
+  async sendMessage(
+    userId: string,
+    conversationId: string,
+    input: SendMessageInput,
+  ): Promise<PublicMessage> {
+    await this.ensureParticipant(userId, conversationId);
+
+    return this.repository.createMessage(conversationId, userId, input.content);
   }
 
   private async ensureParticipant(userId: string, conversationId: string): Promise<void> {

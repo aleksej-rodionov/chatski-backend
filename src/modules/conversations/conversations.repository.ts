@@ -1,4 +1,5 @@
 import {prisma} from '../../shared/database/prisma.js';
+import {Prisma} from '../../generated/prisma/client.js';
 import type {PublicConversation, PublicMessage} from './conversations.types.js';
 
 const conversationUserSelect = {
@@ -88,6 +89,7 @@ export interface ConversationsRepository {
     conversationId: string,
     input: {limit: number; cursor?: MessagesCursor},
   ): Promise<PublicMessage[]>;
+  createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
 }
 
 export const conversationsRepository: ConversationsRepository = {
@@ -199,5 +201,26 @@ export const conversationsRepository: ConversationsRepository = {
     });
 
     return messages.map(toPublicMessage);
+  },
+
+  createMessage: async (conversationId, senderId, content) => {
+    const message = await prisma.$transaction(async transaction => {
+      const createdMessage = await transaction.message.create({
+        data: {conversationId, senderId, content},
+        include: publicMessageInclude,
+      });
+
+      await transaction.$executeRaw(
+        Prisma.sql`
+          UPDATE conversations
+          SET updated_at = GREATEST(updated_at, ${createdMessage.createdAt})
+          WHERE id = ${conversationId}::uuid
+        `,
+      );
+
+      return createdMessage;
+    });
+
+    return toPublicMessage(message);
   },
 };
