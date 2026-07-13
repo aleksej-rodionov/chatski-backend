@@ -4,6 +4,7 @@ import type {ConversationsRepository} from '../src/modules/conversations/convers
 import {DefaultConversationsService} from '../src/modules/conversations/conversations.service.js';
 import type {
   ConversationUser,
+  PublicMessage,
   PublicConversation,
 } from '../src/modules/conversations/conversations.types.js';
 
@@ -29,6 +30,27 @@ const conversation: PublicConversation = {
   updatedAt: new Date('2026-01-02T00:00:00Z'),
 };
 
+const messages: PublicMessage[] = [
+  {
+    id: 'f847f4fa-38f6-44e0-b53a-e494109a2070',
+    conversationId: conversation.id,
+    senderId: creator.id,
+    sender: creator,
+    content: 'Newest message',
+    createdAt: new Date('2026-01-02T00:02:00Z'),
+    updatedAt: new Date('2026-01-02T00:02:00Z'),
+  },
+  {
+    id: 'd1380c4f-b764-45de-a8f2-c9efe760cc68',
+    conversationId: conversation.id,
+    senderId: participant.id,
+    sender: participant,
+    content: 'Older message',
+    createdAt: new Date('2026-01-02T00:01:00Z'),
+    updatedAt: new Date('2026-01-02T00:01:00Z'),
+  },
+];
+
 function createDependencies() {
   const repository: ConversationsRepository = {
     findExistingUserIds: vi
@@ -41,6 +63,7 @@ function createDependencies() {
     leaveConversation: vi.fn().mockResolvedValue(true),
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
+    findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
   };
   const service = new DefaultConversationsService(repository);
 
@@ -180,5 +203,75 @@ describe('ConversationsService', () => {
     await expect(
       dependencies.service.findConversation(creator.id, conversation.id),
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+  });
+
+  it('returns a page of messages only after checking conversation membership', async () => {
+    const dependencies = createDependencies();
+    const extraMessage: PublicMessage = {
+      ...messages[1],
+      id: '8276367c-fadd-4a5f-86b5-dc762e176862',
+      content: 'Extra message',
+    };
+    vi.mocked(dependencies.repository.findMessagesByConversationId).mockResolvedValue([
+      ...messages,
+      extraMessage,
+    ]);
+
+    const result = await dependencies.service.findMessages(creator.id, conversation.id, {
+      limit: 2,
+    });
+
+    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+      conversation.id,
+      creator.id,
+    );
+    expect(dependencies.repository.findMessagesByConversationId).toHaveBeenCalledWith(
+      conversation.id,
+      {limit: 3},
+    );
+    expect(result.messages).toHaveLength(2);
+    expect(result.messages[0]?.sender).not.toHaveProperty('email');
+    expect(result.nextCursor).toEqual({
+      beforeCreatedAt: messages[1]?.createdAt,
+      beforeId: messages[1]?.id,
+    });
+  });
+
+  it('uses the provided cursor when reading older messages', async () => {
+    const dependencies = createDependencies();
+    const beforeCreatedAt = new Date('2026-01-02T00:01:00Z');
+    const beforeId = 'd1380c4f-b764-45de-a8f2-c9efe760cc68';
+
+    await dependencies.service.findMessages(creator.id, conversation.id, {
+      limit: 50,
+      beforeCreatedAt,
+      beforeId,
+    });
+
+    expect(dependencies.repository.findMessagesByConversationId).toHaveBeenCalledWith(
+      conversation.id,
+      {limit: 51, cursor: {beforeCreatedAt, beforeId}},
+    );
+  });
+
+  it('returns no next cursor on the last messages page', async () => {
+    const dependencies = createDependencies();
+
+    const result = await dependencies.service.findMessages(creator.id, conversation.id, {
+      limit: 50,
+    });
+
+    expect(result).toEqual({messages, nextCursor: null});
+  });
+
+  it('rejects message history for conversations the current user cannot access', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+
+    await expect(
+      dependencies.service.findMessages(creator.id, conversation.id, {limit: 50}),
+    ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+
+    expect(dependencies.repository.findMessagesByConversationId).not.toHaveBeenCalled();
   });
 });

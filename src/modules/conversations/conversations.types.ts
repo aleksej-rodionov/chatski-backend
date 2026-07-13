@@ -15,3 +15,21 @@ export type PublicConversation = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export type PublicMessage = {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  sender: ConversationUser;
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type MessagesPage = {
+  messages: PublicMessage[];
+  nextCursor: {
+    beforeCreatedAt: Date;
+    beforeId: string;
+  } | null;
+};

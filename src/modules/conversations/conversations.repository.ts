@@ -1,5 +1,5 @@
 import {prisma} from '../../shared/database/prisma.js';
-import type {PublicConversation} from './conversations.types.js';
+import type {PublicConversation, PublicMessage} from './conversations.types.js';
 
 const conversationUserSelect = {
   id: true,
@@ -17,6 +17,10 @@ const publicConversationInclude = {
   },
 } as const;
 
+const publicMessageInclude = {
+  sender: {select: conversationUserSelect},
+} as const;
+
 type ConversationWithRelations = {
   id: string;
   creatorId: string;
@@ -25,6 +29,16 @@ type ConversationWithRelations = {
     joinedAt: Date;
     user: Omit<PublicConversation['participants'][number], 'joinedAt'>;
   }>;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type MessageWithRelations = {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  sender: PublicMessage['sender'];
+  content: string;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -43,6 +57,23 @@ function toPublicConversation(conversation: ConversationWithRelations): PublicCo
   };
 }
 
+function toPublicMessage(message: MessageWithRelations): PublicMessage {
+  return {
+    id: message.id,
+    conversationId: message.conversationId,
+    senderId: message.senderId,
+    sender: message.sender,
+    content: message.content,
+    createdAt: message.createdAt,
+    updatedAt: message.updatedAt,
+  };
+}
+
+export type MessagesCursor = {
+  beforeCreatedAt: Date;
+  beforeId: string;
+};
+
 export interface ConversationsRepository {
   findExistingUserIds(userIds: string[]): Promise<string[]>;
   createConversation(creatorId: string, participantIds: string[]): Promise<PublicConversation>;
@@ -53,6 +84,10 @@ export interface ConversationsRepository {
     conversationId: string,
     userId: string,
   ): Promise<PublicConversation | null>;
+  findMessagesByConversationId(
+    conversationId: string,
+    input: {limit: number; cursor?: MessagesCursor},
+  ): Promise<PublicMessage[]>;
 }
 
 export const conversationsRepository: ConversationsRepository = {
@@ -140,5 +175,29 @@ export const conversationsRepository: ConversationsRepository = {
     });
 
     return conversation ? toPublicConversation(conversation) : null;
+  },
+
+  findMessagesByConversationId: async (conversationId, input) => {
+    const messages = await prisma.message.findMany({
+      where: {
+        conversationId,
+        ...(input.cursor
+          ? {
+              OR: [
+                {createdAt: {lt: input.cursor.beforeCreatedAt}},
+                {
+                  createdAt: input.cursor.beforeCreatedAt,
+                  id: {lt: input.cursor.beforeId},
+                },
+              ],
+            }
+          : {}),
+      },
+      include: publicMessageInclude,
+      orderBy: [{createdAt: 'desc'}, {id: 'desc'}],
+      take: input.limit,
+    });
+
+    return messages.map(toPublicMessage);
   },
 };

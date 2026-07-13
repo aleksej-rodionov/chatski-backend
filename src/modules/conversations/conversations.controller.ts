@@ -6,6 +6,7 @@ import type {
   AddParticipantsInput,
   ConversationIdParams,
   CreateConversationInput,
+  MessagesHistoryQuery,
 } from './conversations.schemas.js';
 
 export const createConversation: RequestHandler = async (request, response) => {
@@ -33,6 +34,17 @@ export const getConversation: RequestHandler = async (request, response) => {
   );
 
   response.json({conversation});
+};
+
+export const listMessages: RequestHandler = async (request, response) => {
+  const {id} = request.params as ConversationIdParams;
+  const page = await conversationsService.findMessages(
+    (request as AuthenticatedRequest).user.id,
+    id,
+    request.query as unknown as MessagesHistoryQuery,
+  );
+
+  response.json(page);
 };
 
 export const addParticipants: RequestHandler = async (request, response) => {
