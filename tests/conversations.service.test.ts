@@ -64,6 +64,7 @@ function createDependencies() {
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
     findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
+    createMessage: vi.fn().mockResolvedValue(messages[0]),
   };
   const service = new DefaultConversationsService(repository);
 
@@ -273,5 +274,38 @@ describe('ConversationsService', () => {
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
 
     expect(dependencies.repository.findMessagesByConversationId).not.toHaveBeenCalled();
+  });
+
+  it('sends a message after checking conversation membership', async () => {
+    const dependencies = createDependencies();
+
+    const result = await dependencies.service.sendMessage(creator.id, conversation.id, {
+      content: 'Hello from sender',
+    });
+
+    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+      conversation.id,
+      creator.id,
+    );
+    expect(dependencies.repository.createMessage).toHaveBeenCalledWith(
+      conversation.id,
+      creator.id,
+      'Hello from sender',
+    );
+    expect(result).toEqual(messages[0]);
+    expect(result.sender).not.toHaveProperty('email');
+  });
+
+  it('rejects sending messages to conversations the current user cannot access', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+
+    await expect(
+      dependencies.service.sendMessage(creator.id, conversation.id, {
+        content: 'Hello from sender',
+      }),
+    ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+
+    expect(dependencies.repository.createMessage).not.toHaveBeenCalled();
   });
 });

@@ -88,6 +88,7 @@ export interface ConversationsRepository {
     conversationId: string,
     input: {limit: number; cursor?: MessagesCursor},
   ): Promise<PublicMessage[]>;
+  createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
 }
 
 export const conversationsRepository: ConversationsRepository = {
@@ -199,5 +200,23 @@ export const conversationsRepository: ConversationsRepository = {
     });
 
     return messages.map(toPublicMessage);
+  },
+
+  createMessage: async (conversationId, senderId, content) => {
+    const message = await prisma.$transaction(async transaction => {
+      const createdMessage = await transaction.message.create({
+        data: {conversationId, senderId, content},
+        include: publicMessageInclude,
+      });
+
+      await transaction.conversation.update({
+        where: {id: conversationId},
+        data: {updatedAt: createdMessage.createdAt},
+      });
+
+      return createdMessage;
+    });
+
+    return toPublicMessage(message);
   },
 };
