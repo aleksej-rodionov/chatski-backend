@@ -7,6 +7,7 @@ import {validateQuery} from '../../shared/http/validate-query.js';
 import {
   addParticipants,
   createConversation,
+  deleteMessage,
   getConversation,
   leaveConversation,
   listMessages,
@@ -17,6 +18,7 @@ import {
   addParticipantsSchema,
   conversationIdSchema,
   createConversationSchema,
+  messageIdSchema,
   messagesHistoryQuerySchema,
   sendMessageSchema,
 } from './conversations.schemas.js';
@@ -49,5 +51,10 @@ conversationsRouter.post(
   validateParams(conversationIdSchema),
   validateBody(sendMessageSchema),
   sendMessage,
+);
+conversationsRouter.delete(
+  '/:conversationId/messages/:messageId',
+  validateParams(messageIdSchema),
+  deleteMessage,
 );
 conversationsRouter.get('/:id', validateParams(conversationIdSchema), getConversation);

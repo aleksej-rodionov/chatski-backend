@@ -35,6 +35,7 @@ export interface ConversationsService {
     conversationId: string,
     input: SendMessageInput,
   ): Promise<PublicMessage>;
+  deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void>;
 }
 
 export class DefaultConversationsService implements ConversationsService {
@@ -123,6 +124,15 @@ export class DefaultConversationsService implements ConversationsService {
     await this.ensureParticipant(userId, conversationId);
 
     return this.repository.createMessage(conversationId, userId, input.content);
+  }
+
+  async deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void> {
+    await this.ensureParticipant(userId, conversationId);
+
+    const deleted = await this.repository.softDeleteOwnMessage(conversationId, messageId, userId);
+    if (!deleted) {
+      throw new NotFoundError('Message not found');
+    }
   }
 
   private async ensureParticipant(userId: string, conversationId: string): Promise<void> {
