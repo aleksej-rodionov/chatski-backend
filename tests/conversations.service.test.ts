@@ -39,6 +39,7 @@ const messages: PublicMessage[] = [
     content: 'Newest message',
     createdAt: new Date('2026-01-02T00:02:00Z'),
     updatedAt: new Date('2026-01-02T00:02:00Z'),
+    deletedAt: null,
   },
   {
     id: 'd1380c4f-b764-45de-a8f2-c9efe760cc68',
@@ -48,6 +49,7 @@ const messages: PublicMessage[] = [
     content: 'Older message',
     createdAt: new Date('2026-01-02T00:01:00Z'),
     updatedAt: new Date('2026-01-02T00:01:00Z'),
+    deletedAt: null,
   },
 ];
 
@@ -65,6 +67,7 @@ function createDependencies() {
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
     findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
     createMessage: vi.fn().mockResolvedValue(messages[0]),
+    softDeleteOwnMessage: vi.fn().mockResolvedValue(true),
   };
   const service = new DefaultConversationsService(repository);
 
@@ -307,5 +310,41 @@ describe('ConversationsService', () => {
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
 
     expect(dependencies.repository.createMessage).not.toHaveBeenCalled();
+  });
+
+  it('soft deletes the current user message after checking conversation membership', async () => {
+    const dependencies = createDependencies();
+
+    await dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[0].id);
+
+    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+      conversation.id,
+      creator.id,
+    );
+    expect(dependencies.repository.softDeleteOwnMessage).toHaveBeenCalledWith(
+      conversation.id,
+      messages[0].id,
+      creator.id,
+    );
+  });
+
+  it('rejects deleting messages in conversations the current user cannot access', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+
+    await expect(
+      dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[0].id),
+    ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+
+    expect(dependencies.repository.softDeleteOwnMessage).not.toHaveBeenCalled();
+  });
+
+  it('rejects deleting missing or non-owned messages', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.softDeleteOwnMessage).mockResolvedValue(false);
+
+    await expect(
+      dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[1].id),
+    ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
   });
 });

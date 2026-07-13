@@ -42,6 +42,7 @@ type MessageWithRelations = {
   content: string;
   createdAt: Date;
   updatedAt: Date;
+  deletedAt: Date | null;
 };
 
 function toPublicConversation(conversation: ConversationWithRelations): PublicConversation {
@@ -67,6 +68,7 @@ function toPublicMessage(message: MessageWithRelations): PublicMessage {
     content: message.content,
     createdAt: message.createdAt,
     updatedAt: message.updatedAt,
+    deletedAt: message.deletedAt,
   };
 }
 
@@ -90,6 +92,7 @@ export interface ConversationsRepository {
     input: {limit: number; cursor?: MessagesCursor},
   ): Promise<PublicMessage[]>;
   createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
+  softDeleteOwnMessage(conversationId: string, messageId: string, userId: string): Promise<boolean>;
 }
 
 export const conversationsRepository: ConversationsRepository = {
@@ -223,4 +226,36 @@ export const conversationsRepository: ConversationsRepository = {
 
     return toPublicMessage(message);
   },
+
+  softDeleteOwnMessage: (conversationId, messageId, userId) =>
+    prisma.$transaction(async transaction => {
+      const deletedAt = new Date();
+      const updated = await transaction.message.updateMany({
+        where: {
+          id: messageId,
+          conversationId,
+          senderId: userId,
+          deletedAt: null,
+        },
+        data: {
+          content: '',
+          deletedAt,
+          deletedById: userId,
+        },
+      });
+
+      if (updated.count !== 1) {
+        return false;
+      }
+
+      await transaction.$executeRaw(
+        Prisma.sql`
+          UPDATE conversations
+          SET updated_at = GREATEST(updated_at, ${deletedAt})
+          WHERE id = ${conversationId}::uuid
+        `,
+      );
+
+      return true;
+    }),
 };

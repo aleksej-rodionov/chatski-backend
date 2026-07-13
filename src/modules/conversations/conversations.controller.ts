@@ -6,6 +6,7 @@ import {conversationsService} from './conversations.service.js';
 import type {
   AddParticipantsInput,
   ConversationIdParams,
+  MessageIdParams,
   CreateConversationInput,
   MessagesHistoryQuery,
   SendMessageInput,
@@ -59,6 +60,17 @@ export const sendMessage: RequestHandler = async (request, response) => {
   );
 
   response.status(201).json({message});
+};
+
+export const deleteMessage: RequestHandler = async (request, response) => {
+  const {conversationId, messageId} = request.params as MessageIdParams;
+  await conversationsService.deleteOwnMessage(
+    (request as AuthenticatedRequest).user.id,
+    conversationId,
+    messageId,
+  );
+
+  response.status(204).send();
 };
 
 export const addParticipants: RequestHandler = async (request, response) => {

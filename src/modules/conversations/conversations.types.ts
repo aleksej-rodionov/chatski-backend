@@ -24,6 +24,7 @@ export type PublicMessage = {
   content: string;
   createdAt: Date;
   updatedAt: Date;
+  deletedAt: Date | null;
 };
 
 export type MessagesPage = {
