@@ -1,11 +1,13 @@
 import type {RequestHandler} from 'express';
 
 import type {AuthenticatedRequest} from '../../shared/http/authenticated-request.js';
+import type {ValidatedQueryRequest} from '../../shared/http/validated-query-request.js';
 import {conversationsService} from './conversations.service.js';
 import type {
   AddParticipantsInput,
   ConversationIdParams,
   CreateConversationInput,
+  MessagesHistoryQuery,
 } from './conversations.schemas.js';
 
 export const createConversation: RequestHandler = async (request, response) => {
@@ -33,6 +35,18 @@ export const getConversation: RequestHandler = async (request, response) => {
   );
 
   response.json({conversation});
+};
+
+export const listMessages: RequestHandler = async (request, response) => {
+  const {id} = request.params as ConversationIdParams;
+  const {validatedQuery} = request as ValidatedQueryRequest<MessagesHistoryQuery>;
+  const page = await conversationsService.findMessages(
+    (request as AuthenticatedRequest).user.id,
+    id,
+    validatedQuery,
+  );
+
+  response.json(page);
 };
 
 export const addParticipants: RequestHandler = async (request, response) => {

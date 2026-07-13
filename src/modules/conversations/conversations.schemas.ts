@@ -1,5 +1,7 @@
 import {z} from 'zod';
 
+const cursorDate = z.iso.datetime().transform(value => new Date(value));
+
 export const conversationIdSchema = z.object({
   id: z.string().uuid(),
 });
@@ -10,6 +12,22 @@ export const createConversationSchema = z.object({
 
 export const addParticipantsSchema = createConversationSchema;
 
+export const messagesHistoryQuerySchema = z
+  .object({
+    beforeCreatedAt: cursorDate.optional(),
+    beforeId: z.string().uuid().optional(),
+    limit: z.coerce.number().int().positive().max(100).default(50),
+  })
+  .superRefine((query, context) => {
+    if (Boolean(query.beforeCreatedAt) !== Boolean(query.beforeId)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'beforeCreatedAt and beforeId must be provided together',
+      });
+    }
+  });
+
 export type ConversationIdParams = z.infer<typeof conversationIdSchema>;
 export type CreateConversationInput = z.infer<typeof createConversationSchema>;
 export type AddParticipantsInput = z.infer<typeof addParticipantsSchema>;
+export type MessagesHistoryQuery = z.infer<typeof messagesHistoryQuerySchema>;

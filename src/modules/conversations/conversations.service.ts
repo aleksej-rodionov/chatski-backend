@@ -1,8 +1,12 @@
 import {AppError} from '../../shared/errors/app-error.js';
 import {NotFoundError} from '../../shared/errors/not-found-error.js';
 import {conversationsRepository, type ConversationsRepository} from './conversations.repository.js';
-import type {AddParticipantsInput, CreateConversationInput} from './conversations.schemas.js';
-import type {PublicConversation} from './conversations.types.js';
+import type {
+  AddParticipantsInput,
+  CreateConversationInput,
+  MessagesHistoryQuery,
+} from './conversations.schemas.js';
+import type {MessagesPage, PublicConversation} from './conversations.types.js';
 
 const PARTICIPANT_NOT_FOUND = new AppError(
   400,
@@ -20,6 +24,11 @@ export interface ConversationsService {
   leaveConversation(userId: string, conversationId: string): Promise<void>;
   findMyConversations(userId: string): Promise<PublicConversation[]>;
   findConversation(userId: string, conversationId: string): Promise<PublicConversation>;
+  findMessages(
+    userId: string,
+    conversationId: string,
+    query: MessagesHistoryQuery,
+  ): Promise<MessagesPage>;
 }
 
 export class DefaultConversationsService implements ConversationsService {
@@ -72,6 +81,32 @@ export class DefaultConversationsService implements ConversationsService {
     }
 
     return conversation;
+  }
+
+  async findMessages(
+    userId: string,
+    conversationId: string,
+    query: MessagesHistoryQuery,
+  ): Promise<MessagesPage> {
+    await this.ensureParticipant(userId, conversationId);
+
+    const messages = await this.repository.findMessagesByConversationId(conversationId, {
+      limit: query.limit + 1,
+      ...(query.beforeCreatedAt && query.beforeId
+        ? {cursor: {beforeCreatedAt: query.beforeCreatedAt, beforeId: query.beforeId}}
+        : {}),
+    });
+    const hasNextPage = messages.length > query.limit;
+    const pageMessages = hasNextPage ? messages.slice(0, query.limit) : messages;
+    const lastMessage = pageMessages.at(-1);
+
+    return {
+      messages: pageMessages,
+      nextCursor:
+        hasNextPage && lastMessage
+          ? {beforeCreatedAt: lastMessage.createdAt, beforeId: lastMessage.id}
+          : null,
+    };
   }
 
   private async ensureParticipant(userId: string, conversationId: string): Promise<void> {
