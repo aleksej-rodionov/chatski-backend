@@ -1,4 +1,5 @@
 import {prisma} from '../../shared/database/prisma.js';
+import {Prisma} from '../../generated/prisma/client.js';
 import type {PublicConversation, PublicMessage} from './conversations.types.js';
 
 const conversationUserSelect = {
@@ -209,10 +210,13 @@ export const conversationsRepository: ConversationsRepository = {
         include: publicMessageInclude,
       });
 
-      await transaction.conversation.update({
-        where: {id: conversationId},
-        data: {updatedAt: createdMessage.createdAt},
-      });
+      await transaction.$executeRaw(
+        Prisma.sql`
+          UPDATE conversations
+          SET updated_at = GREATEST(updated_at, ${createdMessage.createdAt})
+          WHERE id = ${conversationId}::uuid
+        `,
+      );
 
       return createdMessage;
     });
