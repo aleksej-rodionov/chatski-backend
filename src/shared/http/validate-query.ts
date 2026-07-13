@@ -2,6 +2,7 @@ import type {RequestHandler} from 'express';
 import type {ZodType} from 'zod';
 
 import {AppError} from '../errors/app-error.js';
+import type {ValidatedQueryRequest} from './validated-query-request.js';
 
 export function validateQuery(schema: ZodType): RequestHandler {
   return (request, _response, next) => {
@@ -14,7 +15,7 @@ export function validateQuery(schema: ZodType): RequestHandler {
       return;
     }
 
-    request.query = result.data as typeof request.query;
+    (request as ValidatedQueryRequest<unknown>).validatedQuery = result.data;
     next();
   };
 }
