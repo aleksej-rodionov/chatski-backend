@@ -13,6 +13,7 @@ export type PublicConversation = {
   id: string;
   creatorId: string;
   type: ConversationType;
+  unreadCount: number;
   creator: ConversationUser;
   participants: ConversationParticipant[];
   createdAt: Date;

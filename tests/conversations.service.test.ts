@@ -23,6 +23,7 @@ const conversation: PublicConversation = {
   id: '997ca88b-2494-477a-b767-ad8ecbc2e3c7',
   creatorId: creator.id,
   type: 'GROUP',
+  unreadCount: 2,
   creator,
   participants: [
     {...creator, joinedAt: new Date('2026-01-02T00:00:00Z')},
@@ -76,6 +77,7 @@ function createDependencies() {
     leaveConversation: vi.fn().mockResolvedValue(true),
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
+    markConversationRead: vi.fn().mockResolvedValue(true),
     findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
     createMessage: vi.fn().mockResolvedValue(messages[0]),
     softDeleteOwnMessage: vi.fn().mockResolvedValue(true),
@@ -306,6 +308,36 @@ describe('ConversationsService', () => {
     await expect(
       dependencies.service.findConversation(creator.id, conversation.id),
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+  });
+
+  it('marks a conversation as read after checking membership', async () => {
+    const dependencies = createDependencies();
+    const before = new Date();
+
+    await dependencies.service.markConversationRead(creator.id, conversation.id);
+
+    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+      conversation.id,
+      creator.id,
+    );
+    expect(dependencies.repository.markConversationRead).toHaveBeenCalledWith(
+      conversation.id,
+      creator.id,
+      expect.any(Date),
+    );
+    const readAt = vi.mocked(dependencies.repository.markConversationRead).mock.calls[0]?.[2];
+    expect(readAt?.getTime()).toBeGreaterThanOrEqual(before.getTime());
+  });
+
+  it('rejects marking read for conversations the current user cannot access', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+
+    await expect(
+      dependencies.service.markConversationRead(creator.id, conversation.id),
+    ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+
+    expect(dependencies.repository.markConversationRead).not.toHaveBeenCalled();
   });
 
   it('returns a page of messages only after checking conversation membership', async () => {

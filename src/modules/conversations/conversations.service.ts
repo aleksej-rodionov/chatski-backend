@@ -53,6 +53,7 @@ export interface ConversationsService {
   leaveConversation(userId: string, conversationId: string): Promise<void>;
   findMyConversations(userId: string): Promise<PublicConversation[]>;
   findConversation(userId: string, conversationId: string): Promise<PublicConversation>;
+  markConversationRead(userId: string, conversationId: string): Promise<void>;
   findMessages(
     userId: string,
     conversationId: string,
@@ -143,6 +144,11 @@ export class DefaultConversationsService implements ConversationsService {
     }
 
     return conversation;
+  }
+
+  async markConversationRead(userId: string, conversationId: string): Promise<void> {
+    await this.ensureParticipant(userId, conversationId);
+    await this.repository.markConversationRead(conversationId, userId, new Date());
   }
 
   async findMessages(

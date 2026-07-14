@@ -43,6 +43,7 @@ function createConversationsService(): ConversationsService {
     leaveConversation: vi.fn(),
     findMyConversations: vi.fn(),
     findConversation: vi.fn(),
+    markConversationRead: vi.fn(),
     findMessages: vi.fn(),
     sendMessage: vi.fn().mockResolvedValue(message),
     deleteOwnMessage: vi.fn(),

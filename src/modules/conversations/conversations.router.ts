@@ -13,6 +13,7 @@ import {
   leaveConversation,
   listMessages,
   listMyConversations,
+  markConversationRead,
   sendMessage,
 } from './conversations.controller.js';
 import {
@@ -53,6 +54,7 @@ conversationsRouter.get(
   validateQuery(messagesHistoryQuerySchema),
   listMessages,
 );
+conversationsRouter.post('/:id/read', validateParams(conversationIdSchema), markConversationRead);
 conversationsRouter.post(
   '/:id/messages',
   validateParams(conversationIdSchema),
