@@ -7,6 +7,7 @@ export type UsersSearchType = 'email' | 'username';
 
 export interface UsersRepository {
   findPublicUserById(id: string): Promise<PublicUser | null>;
+  updateUsername(id: string, username: string): Promise<PublicUser>;
   searchPublicUsers(input: {
     currentUserId: string;
     query: string;
@@ -35,6 +36,12 @@ export function escapeLikePattern(value: string): string {
 
 export const usersRepository: UsersRepository = {
   findPublicUserById: id => prisma.user.findUnique({where: {id}, select: publicUserSelect}),
+  updateUsername: (id, username) =>
+    prisma.user.update({
+      where: {id},
+      data: {username},
+      select: publicUserSelect,
+    }),
   searchPublicUsers: ({currentUserId, query, type, limit}) => {
     if (type === 'email') {
       return prisma.user.findMany({

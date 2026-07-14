@@ -3,15 +3,17 @@ import {z} from 'zod';
 const email = z.string().trim().toLowerCase().email().max(320);
 const password = z.string().min(12).max(128);
 
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(32)
+  .regex(/^[a-z0-9_]+$/, 'Username may contain only lowercase letters, numbers and underscores');
+
 export const registerSchema = z.object({
   email,
-  username: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(3)
-    .max(32)
-    .regex(/^[a-z0-9_]+$/, 'Username may contain only lowercase letters, numbers and underscores'),
+  username: usernameSchema,
   password,
 });
 

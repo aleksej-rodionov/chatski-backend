@@ -1,5 +1,7 @@
 import {z} from 'zod';
 
+import {usernameSchema} from '../auth/auth.schemas.js';
+
 const usernameSearchQuery = z
   .string()
   .trim()
@@ -27,4 +29,9 @@ export const searchUsersQuerySchema = z
   })
   .transform(({q, limit}) => ({...q, limit}));
 
+export const updateProfileSchema = z.object({
+  username: usernameSchema,
+});
+
 export type SearchUsersQuery = z.infer<typeof searchUsersQuerySchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
