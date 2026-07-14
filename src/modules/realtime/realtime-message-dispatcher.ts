@@ -4,10 +4,7 @@ import {
   type ConversationsService,
 } from '../conversations/conversations.service.js';
 import {AppError} from '../../shared/errors/app-error.js';
-import {
-  RealtimeConnectionRegistry,
-  type RealtimeConnection,
-} from './realtime-connection-registry.js';
+import type {RealtimeConnection} from './realtime-connection-registry.js';
 import {realtimeSendMessageSchema} from './realtime.schemas.js';
 
 const INVALID_REALTIME_MESSAGE = new AppError(
@@ -22,10 +19,7 @@ const INTERNAL_SERVER_ERROR = new AppError(
 );
 
 export class RealtimeMessageDispatcher {
-  constructor(
-    private readonly registry: RealtimeConnectionRegistry,
-    private readonly conversations: ConversationsService,
-  ) {}
+  constructor(private readonly conversations: ConversationsService) {}
 
   async handle(
     user: PublicUser,
@@ -39,21 +33,14 @@ export class RealtimeMessageDispatcher {
     }
 
     try {
-      const message = await this.conversations.sendMessage(user.id, parsed.data.conversationId, {
-        content: parsed.data.content,
-      });
-      const conversation = await this.conversations.findConversation(
+      const options = parsed.data.requestId ? {requestId: parsed.data.requestId} : undefined;
+      await this.conversations.sendMessage(
         user.id,
-        message.conversationId,
-      );
-
-      this.registry.broadcastToUsers(
-        conversation.participants.map(participant => participant.id),
+        parsed.data.conversationId,
         {
-          type: 'message.created',
-          message,
-          requestId: parsed.data.requestId,
+          content: parsed.data.content,
         },
+        options,
       );
     } catch (error) {
       this.sendError(
@@ -83,8 +70,4 @@ export class RealtimeMessageDispatcher {
   }
 }
 
-export const realtimeConnectionRegistry = new RealtimeConnectionRegistry();
-export const realtimeMessageDispatcher = new RealtimeMessageDispatcher(
-  realtimeConnectionRegistry,
-  conversationsService,
-);
+export const realtimeMessageDispatcher = new RealtimeMessageDispatcher(conversationsService);

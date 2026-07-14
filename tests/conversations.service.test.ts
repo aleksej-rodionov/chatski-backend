@@ -7,6 +7,7 @@ import type {
   PublicMessage,
   PublicConversation,
 } from '../src/modules/conversations/conversations.types.js';
+import type {RealtimeMessagePublisher} from '../src/modules/realtime/realtime-message-publisher.js';
 
 const creator: ConversationUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
@@ -69,9 +70,12 @@ function createDependencies() {
     createMessage: vi.fn().mockResolvedValue(messages[0]),
     softDeleteOwnMessage: vi.fn().mockResolvedValue(true),
   };
-  const service = new DefaultConversationsService(repository);
+  const messagePublisher: RealtimeMessagePublisher = {
+    publishMessageCreated: vi.fn(),
+  };
+  const service = new DefaultConversationsService(repository, messagePublisher);
 
-  return {service, repository};
+  return {service, repository, messagePublisher};
 }
 
 describe('ConversationsService', () => {
@@ -295,8 +299,30 @@ describe('ConversationsService', () => {
       creator.id,
       'Hello from sender',
     );
+    expect(dependencies.messagePublisher.publishMessageCreated).toHaveBeenCalledWith(
+      conversation,
+      messages[0],
+      undefined,
+    );
     expect(result).toEqual(messages[0]);
     expect(result.sender).not.toHaveProperty('email');
+  });
+
+  it('passes realtime request ids when publishing created messages', async () => {
+    const dependencies = createDependencies();
+
+    await dependencies.service.sendMessage(
+      creator.id,
+      conversation.id,
+      {content: 'Hello from sender'},
+      {requestId: 'client-request-1'},
+    );
+
+    expect(dependencies.messagePublisher.publishMessageCreated).toHaveBeenCalledWith(
+      conversation,
+      messages[0],
+      'client-request-1',
+    );
   });
 
   it('rejects sending messages to conversations the current user cannot access', async () => {
@@ -310,6 +336,7 @@ describe('ConversationsService', () => {
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
 
     expect(dependencies.repository.createMessage).not.toHaveBeenCalled();
+    expect(dependencies.messagePublisher.publishMessageCreated).not.toHaveBeenCalled();
   });
 
   it('soft deletes the current user message after checking conversation membership', async () => {

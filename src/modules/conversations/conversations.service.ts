@@ -1,5 +1,10 @@
 import {AppError} from '../../shared/errors/app-error.js';
 import {NotFoundError} from '../../shared/errors/not-found-error.js';
+import {logger} from '../../shared/logger/logger.js';
+import {
+  realtimeMessagePublisher,
+  type RealtimeMessagePublisher,
+} from '../realtime/realtime-message-publisher.js';
 import {conversationsRepository, type ConversationsRepository} from './conversations.repository.js';
 import type {
   AddParticipantsInput,
@@ -14,6 +19,10 @@ const PARTICIPANT_NOT_FOUND = new AppError(
   'PARTICIPANT_NOT_FOUND',
   'One or more participants do not exist',
 );
+
+export type SendMessageOptions = {
+  requestId?: string;
+};
 
 export interface ConversationsService {
   createConversation(userId: string, input: CreateConversationInput): Promise<PublicConversation>;
@@ -34,12 +43,16 @@ export interface ConversationsService {
     userId: string,
     conversationId: string,
     input: SendMessageInput,
+    options?: SendMessageOptions,
   ): Promise<PublicMessage>;
   deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void>;
 }
 
 export class DefaultConversationsService implements ConversationsService {
-  constructor(private readonly repository: ConversationsRepository) {}
+  constructor(
+    private readonly repository: ConversationsRepository,
+    private readonly messagePublisher: RealtimeMessagePublisher = realtimeMessagePublisher,
+  ) {}
 
   async createConversation(
     userId: string,
@@ -120,10 +133,19 @@ export class DefaultConversationsService implements ConversationsService {
     userId: string,
     conversationId: string,
     input: SendMessageInput,
+    options: SendMessageOptions = {},
   ): Promise<PublicMessage> {
-    await this.ensureParticipant(userId, conversationId);
+    const conversation = await this.ensureParticipant(userId, conversationId);
 
-    return this.repository.createMessage(conversationId, userId, input.content);
+    const message = await this.repository.createMessage(conversationId, userId, input.content);
+
+    try {
+      this.messagePublisher.publishMessageCreated(conversation, message, options.requestId);
+    } catch (error) {
+      logger.warn({err: error, conversationId, messageId: message.id}, 'Failed to publish message');
+    }
+
+    return message;
   }
 
   async deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void> {
@@ -135,11 +157,16 @@ export class DefaultConversationsService implements ConversationsService {
     }
   }
 
-  private async ensureParticipant(userId: string, conversationId: string): Promise<void> {
+  private async ensureParticipant(
+    userId: string,
+    conversationId: string,
+  ): Promise<PublicConversation> {
     const conversation = await this.repository.findConversationByIdForUser(conversationId, userId);
     if (!conversation) {
       throw new NotFoundError('Conversation not found');
     }
+
+    return conversation;
   }
 }
 

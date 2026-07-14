@@ -60,3 +60,5 @@ export class RealtimeConnectionRegistry {
     }
   }
 }
+
+export const realtimeConnectionRegistry = new RealtimeConnectionRegistry();

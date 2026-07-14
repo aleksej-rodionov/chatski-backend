@@ -10,10 +10,12 @@ import {usersService, type UsersService} from '../users/users.service.js';
 import {logger} from '../../shared/logger/logger.js';
 import {
   realtimeConnectionRegistry,
+  type RealtimeConnectionRegistry,
+} from './realtime-connection-registry.js';
+import {
   realtimeMessageDispatcher,
   type RealtimeMessageDispatcher,
 } from './realtime-message-dispatcher.js';
-import type {RealtimeConnectionRegistry} from './realtime-connection-registry.js';
 
 const WEBSOCKET_PATH = '/ws';
 const REALTIME_MAX_PAYLOAD_BYTES = 16 * 1024;

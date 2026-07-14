@@ -2,11 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 import type {PublicUser} from '../src/modules/auth/auth.types.js';
 import type {ConversationsService} from '../src/modules/conversations/conversations.service.js';
-import type {
-  PublicConversation,
-  PublicMessage,
-} from '../src/modules/conversations/conversations.types.js';
-import {RealtimeConnectionRegistry} from '../src/modules/realtime/realtime-connection-registry.js';
+import type {PublicMessage} from '../src/modules/conversations/conversations.types.js';
 import {RealtimeMessageDispatcher} from '../src/modules/realtime/realtime-message-dispatcher.js';
 import {NotFoundError} from '../src/shared/errors/not-found-error.js';
 
@@ -19,30 +15,11 @@ const sender: PublicUser = {
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
 
-const participant = {
-  id: '45b87159-58fb-420c-87e1-8343f702c9dc',
-  username: 'participant',
-};
-
-const conversation: PublicConversation = {
-  id: '997ca88b-2494-477a-b767-ad8ecbc2e3c7',
-  creatorId: sender.id,
-  creator: {id: sender.id, username: sender.username},
-  participants: [
-    {
-      id: sender.id,
-      username: sender.username,
-      joinedAt: new Date('2026-01-02T00:00:00Z'),
-    },
-    {...participant, joinedAt: new Date('2026-01-02T00:00:00Z')},
-  ],
-  createdAt: new Date('2026-01-02T00:00:00Z'),
-  updatedAt: new Date('2026-01-02T00:00:00Z'),
-};
+const conversationId = '997ca88b-2494-477a-b767-ad8ecbc2e3c7';
 
 const message: PublicMessage = {
   id: 'f847f4fa-38f6-44e0-b53a-e494109a2070',
-  conversationId: conversation.id,
+  conversationId,
   senderId: sender.id,
   sender: {id: sender.id, username: sender.username},
   content: 'Hello over websocket',
@@ -64,7 +41,7 @@ function createConversationsService(): ConversationsService {
     addParticipants: vi.fn(),
     leaveConversation: vi.fn(),
     findMyConversations: vi.fn(),
-    findConversation: vi.fn().mockResolvedValue(conversation),
+    findConversation: vi.fn(),
     findMessages: vi.fn(),
     sendMessage: vi.fn().mockResolvedValue(message),
     deleteOwnMessage: vi.fn(),
@@ -72,45 +49,39 @@ function createConversationsService(): ConversationsService {
 }
 
 describe('RealtimeMessageDispatcher', () => {
-  it('persists and broadcasts created messages to active conversation participants', async () => {
-    const registry = new RealtimeConnectionRegistry();
+  it('persists messages through the shared conversation service', async () => {
     const conversations = createConversationsService();
-    const dispatcher = new RealtimeMessageDispatcher(registry, conversations);
+    const dispatcher = new RealtimeMessageDispatcher(conversations);
     const senderConnection = createConnection();
-    const participantConnection = createConnection();
-    const outsiderConnection = createConnection();
-    registry.add(sender.id, senderConnection);
-    registry.add(participant.id, participantConnection);
-    registry.add('00000000-0000-4000-8000-000000000000', outsiderConnection);
 
     await dispatcher.handle(
       sender,
       senderConnection,
       JSON.stringify({
         type: 'message.send',
-        conversationId: conversation.id,
+        conversationId,
         content: '  Hello over websocket  ',
         requestId: 'client-request-1',
       }),
     );
 
-    expect(conversations.sendMessage).toHaveBeenCalledWith(sender.id, conversation.id, {
-      content: 'Hello over websocket',
-    });
-    expect(conversations.findConversation).toHaveBeenCalledWith(sender.id, conversation.id);
-    expect(senderConnection.send).toHaveBeenCalledWith(
-      expect.stringContaining('"type":"message.created"'),
+    expect(conversations.sendMessage).toHaveBeenCalledWith(
+      sender.id,
+      conversationId,
+      {
+        content: 'Hello over websocket',
+      },
+      {
+        requestId: 'client-request-1',
+      },
     );
-    expect(participantConnection.send).toHaveBeenCalledWith(
-      expect.stringContaining('"type":"message.created"'),
-    );
-    expect(outsiderConnection.send).not.toHaveBeenCalled();
+    expect(conversations.findConversation).not.toHaveBeenCalled();
+    expect(senderConnection.send).not.toHaveBeenCalled();
   });
 
   it('sends an error for invalid realtime messages', async () => {
-    const registry = new RealtimeConnectionRegistry();
     const conversations = createConversationsService();
-    const dispatcher = new RealtimeMessageDispatcher(registry, conversations);
+    const dispatcher = new RealtimeMessageDispatcher(conversations);
     const senderConnection = createConnection();
 
     await dispatcher.handle(sender, senderConnection, JSON.stringify({type: 'unknown'}));
@@ -122,18 +93,17 @@ describe('RealtimeMessageDispatcher', () => {
   });
 
   it('sends an authorization error when the sender cannot access the conversation', async () => {
-    const registry = new RealtimeConnectionRegistry();
     const conversations = createConversationsService();
     vi.mocked(conversations.sendMessage).mockRejectedValue(
       new NotFoundError('Conversation not found'),
     );
-    const dispatcher = new RealtimeMessageDispatcher(registry, conversations);
+    const dispatcher = new RealtimeMessageDispatcher(conversations);
     const senderConnection = createConnection();
 
     await dispatcher.handle(
       sender,
       senderConnection,
-      JSON.stringify({type: 'message.send', conversationId: conversation.id, content: 'Hello'}),
+      JSON.stringify({type: 'message.send', conversationId, content: 'Hello'}),
     );
 
     expect(senderConnection.send).toHaveBeenCalledWith(
