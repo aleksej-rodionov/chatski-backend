@@ -26,12 +26,14 @@ describe('UsersService', () => {
 
     const result = await dependencies.service.searchUsers(currentUserId, {
       q: 'part',
+      type: 'username',
       limit: 10,
     });
 
     expect(dependencies.repository.searchPublicUsers).toHaveBeenCalledWith({
       currentUserId,
       query: 'part',
+      type: 'username',
       limit: 10,
     });
     expect(result).toEqual([{id: '45b87159-58fb-420c-87e1-8343f702c9dc', username: 'participant'}]);

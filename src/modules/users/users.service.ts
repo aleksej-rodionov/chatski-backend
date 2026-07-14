@@ -19,6 +19,7 @@ export class DefaultUsersService implements UsersService {
     return this.repository.searchPublicUsers({
       currentUserId,
       query: query.q,
+      type: query.type,
       limit: query.limit,
     });
   }
