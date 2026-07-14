@@ -128,8 +128,10 @@ export class DefaultConversationsService implements ConversationsService {
     const existingParticipantIds = new Set(
       conversation.participants.map(participant => participant.id),
     );
+    const requestedParticipantIds = new Set(participantIds);
     const addedParticipants = updatedConversation.participants.filter(
-      participant => !existingParticipantIds.has(participant.id),
+      participant =>
+        requestedParticipantIds.has(participant.id) && !existingParticipantIds.has(participant.id),
     );
 
     if (addedParticipants.length > 0) {

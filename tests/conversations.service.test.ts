@@ -44,6 +44,11 @@ const addedParticipant = {
   username: 'new_participant',
   joinedAt: new Date('2026-01-02T00:03:00Z'),
 };
+const concurrentlyAddedParticipant = {
+  id: '3e8ae7fb-87bc-4eb3-98b0-53529eaafdf2',
+  username: 'concurrent_participant',
+  joinedAt: new Date('2026-01-02T00:03:01Z'),
+};
 
 const messages: PublicMessage[] = [
   {
@@ -212,6 +217,25 @@ describe('ConversationsService', () => {
       [addedParticipant],
     );
     expect(result).toEqual(updatedConversation);
+  });
+
+  it('publishes only participants requested by the current add participants call', async () => {
+    const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant, concurrentlyAddedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue(updatedConversation);
+
+    await dependencies.service.addParticipants(creator.id, conversation.id, {
+      participantIds: [addedParticipant.id],
+    });
+
+    expect(dependencies.messagePublisher.publishParticipantsAdded).toHaveBeenCalledWith(
+      updatedConversation,
+      [addedParticipant],
+    );
   });
 
   it('rejects adding participants to direct conversations', async () => {
