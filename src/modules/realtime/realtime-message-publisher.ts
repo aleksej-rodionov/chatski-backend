@@ -61,7 +61,7 @@ export class RegistryRealtimeMessagePublisher implements RealtimeMessagePublishe
       conversation.participants.map(participant => participant.id),
       {
         type: 'participant.added',
-        conversation,
+        conversationId: conversation.id,
         participants,
       },
     );

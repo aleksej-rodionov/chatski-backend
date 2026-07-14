@@ -86,6 +86,12 @@ describe('RegistryRealtimeMessagePublisher', () => {
       expect.stringContaining('"type":"participant.added"'),
     );
     expect(senderConnection.send).toHaveBeenCalledWith(
+      expect.stringContaining(`"conversationId":"${conversation.id}"`),
+    );
+    expect(senderConnection.send).not.toHaveBeenCalledWith(
+      expect.stringContaining('"unreadCount"'),
+    );
+    expect(senderConnection.send).toHaveBeenCalledWith(
       expect.stringContaining('"type":"participant.left"'),
     );
     expect(participantConnection.send).toHaveBeenCalledTimes(2);
