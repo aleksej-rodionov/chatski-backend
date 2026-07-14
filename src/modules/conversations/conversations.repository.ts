@@ -106,8 +106,8 @@ export interface ConversationsRepository {
   softDeleteOwnMessage(conversationId: string, messageId: string, userId: string): Promise<boolean>;
 }
 
-function directConversationKey(firstUserId: string, secondUserId: string): string {
-  return [firstUserId, secondUserId].sort().join(':');
+export function directConversationKey(firstUserId: string, secondUserId: string): string {
+  return [firstUserId.toLowerCase(), secondUserId.toLowerCase()].sort().join(':');
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
