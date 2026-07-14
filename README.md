@@ -43,6 +43,15 @@ curl http://localhost:3000/health
 
 Порт можно изменить переменной окружения `PORT`.
 
+## API
+
+Документация по REST и WebSocket API находится в [API.md](./API.md).
+
+Для ручной проверки можно импортировать Postman collection:
+
+- `postman/chatski-backend.postman_collection.json`;
+- `postman/chatski-backend-local.postman_environment.json`.
+
 ## Команды
 
 - `yarn dev` — запуск с автоматической перезагрузкой;
