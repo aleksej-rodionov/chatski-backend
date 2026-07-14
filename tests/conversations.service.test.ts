@@ -262,6 +262,10 @@ describe('ConversationsService', () => {
 
   it('lets the current user leave a conversation they participate in', async () => {
     const dependencies = createDependencies();
+    const remainingParticipantsConversation = {
+      ...conversation,
+      participants: [conversation.participants[1]],
+    };
 
     await dependencies.service.leaveConversation(creator.id, conversation.id);
 
@@ -274,7 +278,7 @@ describe('ConversationsService', () => {
       creator.id,
     );
     expect(dependencies.messagePublisher.publishParticipantLeft).toHaveBeenCalledWith(
-      conversation,
+      remainingParticipantsConversation,
       conversation.participants[0],
     );
   });

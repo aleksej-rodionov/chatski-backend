@@ -156,8 +156,16 @@ export class DefaultConversationsService implements ConversationsService {
 
     const participant = conversation.participants.find(member => member.id === userId);
     if (participant) {
+      const remainingParticipantsConversation = {
+        ...conversation,
+        participants: conversation.participants.filter(member => member.id !== userId),
+      };
+
       try {
-        this.messagePublisher.publishParticipantLeft(conversation, participant);
+        this.messagePublisher.publishParticipantLeft(
+          remainingParticipantsConversation,
+          participant,
+        );
       } catch (error) {
         logger.warn({err: error, conversationId, userId}, 'Failed to publish participant left');
       }
