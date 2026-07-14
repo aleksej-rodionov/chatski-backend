@@ -121,21 +121,8 @@ export class DefaultConversationsService implements ConversationsService {
       throw PARTICIPANT_NOT_FOUND;
     }
 
-    const updatedConversation = await this.repository.addParticipants(
-      conversationId,
-      participantIds,
-    );
-    const existingParticipantIds = new Set(
-      conversation.participants.map(participant => participant.id.toLowerCase()),
-    );
-    const requestedParticipantIds = new Set(
-      participantIds.map(participantId => participantId.toLowerCase()),
-    );
-    const addedParticipants = updatedConversation.participants.filter(
-      participant =>
-        requestedParticipantIds.has(participant.id.toLowerCase()) &&
-        !existingParticipantIds.has(participant.id.toLowerCase()),
-    );
+    const {conversation: updatedConversation, addedParticipants} =
+      await this.repository.addParticipants(conversationId, participantIds);
 
     if (addedParticipants.length > 0) {
       try {

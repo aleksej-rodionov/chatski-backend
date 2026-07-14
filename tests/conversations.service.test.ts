@@ -84,7 +84,7 @@ function createDependencies() {
     createOrFindDirectConversation: vi
       .fn()
       .mockResolvedValue({conversation: directConversation, created: true}),
-    addParticipants: vi.fn().mockResolvedValue(conversation),
+    addParticipants: vi.fn().mockResolvedValue({conversation, addedParticipants: []}),
     leaveConversation: vi.fn().mockResolvedValue(true),
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
@@ -198,7 +198,10 @@ describe('ConversationsService', () => {
       participants: [...conversation.participants, addedParticipant],
     };
     vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
-    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue(updatedConversation);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [addedParticipant],
+    });
 
     const result = await dependencies.service.addParticipants(creator.id, conversation.id, {
       participantIds: [addedParticipant.id, addedParticipant.id],
@@ -219,14 +222,17 @@ describe('ConversationsService', () => {
     expect(result).toEqual(updatedConversation);
   });
 
-  it('publishes only participants requested by the current add participants call', async () => {
+  it('publishes only participants actually inserted by the current add participants call', async () => {
     const dependencies = createDependencies();
     const updatedConversation = {
       ...conversation,
       participants: [...conversation.participants, addedParticipant, concurrentlyAddedParticipant],
     };
     vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
-    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue(updatedConversation);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [addedParticipant],
+    });
 
     await dependencies.service.addParticipants(creator.id, conversation.id, {
       participantIds: [addedParticipant.id],
@@ -245,7 +251,10 @@ describe('ConversationsService', () => {
       participants: [...conversation.participants, addedParticipant],
     };
     vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
-    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue(updatedConversation);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [addedParticipant],
+    });
 
     await dependencies.service.addParticipants(creator.id, conversation.id, {
       participantIds: [addedParticipant.id.toUpperCase()],
@@ -255,6 +264,26 @@ describe('ConversationsService', () => {
       updatedConversation,
       [addedParticipant],
     );
+  });
+
+  it('does not publish participant.added when the insert was skipped by a concurrent request', async () => {
+    const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [],
+    });
+
+    const result = await dependencies.service.addParticipants(creator.id, conversation.id, {
+      participantIds: [addedParticipant.id],
+    });
+
+    expect(dependencies.messagePublisher.publishParticipantsAdded).not.toHaveBeenCalled();
+    expect(result).toEqual(updatedConversation);
   });
 
   it('rejects adding participants to direct conversations', async () => {
