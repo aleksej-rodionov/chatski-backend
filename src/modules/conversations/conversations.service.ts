@@ -126,12 +126,15 @@ export class DefaultConversationsService implements ConversationsService {
       participantIds,
     );
     const existingParticipantIds = new Set(
-      conversation.participants.map(participant => participant.id),
+      conversation.participants.map(participant => participant.id.toLowerCase()),
     );
-    const requestedParticipantIds = new Set(participantIds);
+    const requestedParticipantIds = new Set(
+      participantIds.map(participantId => participantId.toLowerCase()),
+    );
     const addedParticipants = updatedConversation.participants.filter(
       participant =>
-        requestedParticipantIds.has(participant.id) && !existingParticipantIds.has(participant.id),
+        requestedParticipantIds.has(participant.id.toLowerCase()) &&
+        !existingParticipantIds.has(participant.id.toLowerCase()),
     );
 
     if (addedParticipants.length > 0) {

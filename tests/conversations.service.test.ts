@@ -238,6 +238,25 @@ describe('ConversationsService', () => {
     );
   });
 
+  it('publishes added participants when requested uuid casing differs from stored casing', async () => {
+    const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue(updatedConversation);
+
+    await dependencies.service.addParticipants(creator.id, conversation.id, {
+      participantIds: [addedParticipant.id.toUpperCase()],
+    });
+
+    expect(dependencies.messagePublisher.publishParticipantsAdded).toHaveBeenCalledWith(
+      updatedConversation,
+      [addedParticipant],
+    );
+  });
+
   it('rejects adding participants to direct conversations', async () => {
     const dependencies = createDependencies();
     vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(
