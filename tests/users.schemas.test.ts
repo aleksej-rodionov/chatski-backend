@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {searchUsersQuerySchema} from '../src/modules/users/users.schemas.js';
+import {searchUsersQuerySchema, updateProfileSchema} from '../src/modules/users/users.schemas.js';
 
 describe('searchUsersQuerySchema', () => {
   it('normalizes username queries and applies the default limit', () => {
@@ -26,5 +26,18 @@ describe('searchUsersQuerySchema', () => {
 
   it('rejects percent wildcard characters in username queries', () => {
     expect(() => searchUsersQuerySchema.parse({q: '%%'})).toThrow();
+  });
+});
+
+describe('updateProfileSchema', () => {
+  it('normalizes username using registration rules', () => {
+    expect(updateProfileSchema.parse({username: '  Alice_1  '})).toEqual({
+      username: 'alice_1',
+    });
+  });
+
+  it('rejects usernames that registration would reject', () => {
+    expect(() => updateProfileSchema.parse({username: 'ab'})).toThrow();
+    expect(() => updateProfileSchema.parse({username: 'invalid-name'})).toThrow();
   });
 });
