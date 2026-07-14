@@ -38,14 +38,7 @@ function shutdown(signal: NodeJS.Signals): void {
 
   shutdownTimeout.unref();
 
-  server.close(async error => {
-    clearTimeout(shutdownTimeout);
-
-    if (error) {
-      logger.error({err: error}, 'Failed to close HTTP server');
-      process.exitCode = 1;
-    }
-
+  void (async () => {
     try {
       await realtimeServer.close();
     } catch (realtimeError) {
@@ -53,17 +46,26 @@ function shutdown(signal: NodeJS.Signals): void {
       process.exitCode = 1;
     }
 
-    try {
-      await prisma.$disconnect();
-    } catch (databaseError) {
-      logger.error({err: databaseError}, 'Failed to disconnect from database');
-      process.exitCode = 1;
-    }
+    server.close(async error => {
+      clearTimeout(shutdownTimeout);
 
-    logger.info({forced}, 'HTTP server closed');
-  });
+      if (error) {
+        logger.error({err: error}, 'Failed to close HTTP server');
+        process.exitCode = 1;
+      }
 
-  server.closeIdleConnections();
+      try {
+        await prisma.$disconnect();
+      } catch (databaseError) {
+        logger.error({err: databaseError}, 'Failed to disconnect from database');
+        process.exitCode = 1;
+      }
+
+      logger.info({forced}, 'HTTP server closed');
+    });
+
+    server.closeIdleConnections();
+  })();
 }
 
 process.once('SIGINT', shutdown);

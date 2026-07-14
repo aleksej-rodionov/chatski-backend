@@ -16,6 +16,7 @@ import {
 import type {RealtimeConnectionRegistry} from './realtime-connection-registry.js';
 
 const WEBSOCKET_PATH = '/ws';
+const REALTIME_MAX_PAYLOAD_BYTES = 16 * 1024;
 
 export type RealtimeServer = {
   close(): Promise<void>;
@@ -80,7 +81,10 @@ export function attachRealtimeServer(
     dispatcher: realtimeMessageDispatcher,
   },
 ): RealtimeServer {
-  const webSocketServer = new WebSocketServer({noServer: true});
+  const webSocketServer = new WebSocketServer({
+    noServer: true,
+    maxPayload: REALTIME_MAX_PAYLOAD_BYTES,
+  });
 
   server.on('upgrade', async (request, socket, head) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
@@ -122,7 +126,7 @@ export function attachRealtimeServer(
     close: () =>
       new Promise(resolve => {
         for (const client of webSocketServer.clients) {
-          client.close();
+          client.terminate();
         }
 
         webSocketServer.close(() => resolve());
