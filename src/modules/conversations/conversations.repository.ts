@@ -102,7 +102,11 @@ export interface ConversationsRepository {
     conversationId: string,
     userId: string,
   ): Promise<PublicConversation | null>;
-  markConversationRead(conversationId: string, userId: string, readAt: Date): Promise<boolean>;
+  findParticipantConversationById(
+    conversationId: string,
+    userId: string,
+  ): Promise<PublicConversation | null>;
+  markConversationRead(conversationId: string, userId: string): Promise<boolean>;
   findMessagesByConversationId(
     conversationId: string,
     input: {limit: number; cursor?: MessagesCursor},
@@ -301,13 +305,27 @@ export const conversationsRepository: ConversationsRepository = {
     return conversationWithUnreadCount ?? null;
   },
 
-  markConversationRead: async (conversationId, userId, readAt) => {
-    const updated = await prisma.conversationParticipant.updateMany({
-      where: {conversationId, userId},
-      data: {lastReadAt: readAt},
+  findParticipantConversationById: async (conversationId, userId) => {
+    const conversation = await prisma.conversation.findFirst({
+      where: {
+        id: conversationId,
+        participants: {some: {userId}},
+      },
+      include: publicConversationInclude,
     });
 
-    return updated.count === 1;
+    return conversation ? toPublicConversation(conversation) : null;
+  },
+
+  markConversationRead: async (conversationId, userId) => {
+    const updated = await prisma.$executeRaw`
+      UPDATE conversation_participants
+      SET last_read_at = CURRENT_TIMESTAMP
+      WHERE conversation_id = ${conversationId}::uuid
+        AND user_id = ${userId}::uuid
+    `;
+
+    return updated === 1;
   },
 
   findMessagesByConversationId: async (conversationId, input) => {

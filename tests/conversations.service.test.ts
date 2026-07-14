@@ -77,6 +77,7 @@ function createDependencies() {
     leaveConversation: vi.fn().mockResolvedValue(true),
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
+    findParticipantConversationById: vi.fn().mockResolvedValue(conversation),
     markConversationRead: vi.fn().mockResolvedValue(true),
     findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
     createMessage: vi.fn().mockResolvedValue(messages[0]),
@@ -181,7 +182,7 @@ describe('ConversationsService', () => {
       participantIds: [participant.id, participant.id],
     });
 
-    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+    expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
@@ -194,7 +195,7 @@ describe('ConversationsService', () => {
 
   it('rejects adding participants to direct conversations', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(
       directConversation,
     );
 
@@ -213,7 +214,7 @@ describe('ConversationsService', () => {
 
   it('rejects adding participants to conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.addParticipants(creator.id, conversation.id, {
@@ -243,7 +244,7 @@ describe('ConversationsService', () => {
 
     await dependencies.service.leaveConversation(creator.id, conversation.id);
 
-    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+    expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
@@ -255,7 +256,7 @@ describe('ConversationsService', () => {
 
   it('rejects leaving conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.leaveConversation(creator.id, conversation.id),
@@ -266,7 +267,7 @@ describe('ConversationsService', () => {
 
   it('rejects leaving direct conversations', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(
       directConversation,
     );
 
@@ -312,26 +313,21 @@ describe('ConversationsService', () => {
 
   it('marks a conversation as read after checking membership', async () => {
     const dependencies = createDependencies();
-    const before = new Date();
-
     await dependencies.service.markConversationRead(creator.id, conversation.id);
 
-    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+    expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
     expect(dependencies.repository.markConversationRead).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
-      expect.any(Date),
     );
-    const readAt = vi.mocked(dependencies.repository.markConversationRead).mock.calls[0]?.[2];
-    expect(readAt?.getTime()).toBeGreaterThanOrEqual(before.getTime());
   });
 
   it('rejects marking read for conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.markConversationRead(creator.id, conversation.id),
@@ -356,7 +352,7 @@ describe('ConversationsService', () => {
       limit: 2,
     });
 
-    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+    expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
@@ -401,7 +397,7 @@ describe('ConversationsService', () => {
 
   it('rejects message history for conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.findMessages(creator.id, conversation.id, {limit: 50}),
@@ -417,7 +413,7 @@ describe('ConversationsService', () => {
       content: 'Hello from sender',
     });
 
-    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+    expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
@@ -454,7 +450,7 @@ describe('ConversationsService', () => {
 
   it('rejects sending messages to conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.sendMessage(creator.id, conversation.id, {
@@ -471,7 +467,7 @@ describe('ConversationsService', () => {
 
     await dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[0].id);
 
-    expect(dependencies.repository.findConversationByIdForUser).toHaveBeenCalledWith(
+    expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
@@ -484,7 +480,7 @@ describe('ConversationsService', () => {
 
   it('rejects deleting messages in conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(null);
+    vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[0].id),

@@ -148,7 +148,7 @@ export class DefaultConversationsService implements ConversationsService {
 
   async markConversationRead(userId: string, conversationId: string): Promise<void> {
     await this.ensureParticipant(userId, conversationId);
-    await this.repository.markConversationRead(conversationId, userId, new Date());
+    await this.repository.markConversationRead(conversationId, userId);
   }
 
   async findMessages(
@@ -209,7 +209,10 @@ export class DefaultConversationsService implements ConversationsService {
     userId: string,
     conversationId: string,
   ): Promise<PublicConversation> {
-    const conversation = await this.repository.findConversationByIdForUser(conversationId, userId);
+    const conversation = await this.repository.findParticipantConversationById(
+      conversationId,
+      userId,
+    );
     if (!conversation) {
       throw new NotFoundError('Conversation not found');
     }
