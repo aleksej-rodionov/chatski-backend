@@ -61,6 +61,13 @@ export const listMessages: RequestHandler = async (request, response) => {
   response.json(page);
 };
 
+export const markConversationRead: RequestHandler = async (request, response) => {
+  const {id} = request.params as ConversationIdParams;
+  await conversationsService.markConversationRead((request as AuthenticatedRequest).user.id, id);
+
+  response.status(204).send();
+};
+
 export const sendMessage: RequestHandler = async (request, response) => {
   const {id} = request.params as ConversationIdParams;
   const message = await conversationsService.sendMessage(

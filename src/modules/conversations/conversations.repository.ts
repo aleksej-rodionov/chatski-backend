@@ -12,6 +12,7 @@ const publicConversationInclude = {
   participants: {
     select: {
       joinedAt: true,
+      lastReadAt: true,
       user: {select: conversationUserSelect},
     },
     orderBy: {joinedAt: 'asc'},
@@ -29,8 +30,10 @@ type ConversationWithRelations = {
   creator: PublicConversation['creator'];
   participants: Array<{
     joinedAt: Date;
+    lastReadAt: Date | null;
     user: Omit<PublicConversation['participants'][number], 'joinedAt'>;
   }>;
+  unreadCount?: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -51,6 +54,7 @@ function toPublicConversation(conversation: ConversationWithRelations): PublicCo
     id: conversation.id,
     creatorId: conversation.creatorId,
     type: conversation.type,
+    unreadCount: conversation.unreadCount ?? 0,
     creator: conversation.creator,
     participants: conversation.participants.map(participant => ({
       ...participant.user,
@@ -98,6 +102,11 @@ export interface ConversationsRepository {
     conversationId: string,
     userId: string,
   ): Promise<PublicConversation | null>;
+  findParticipantConversationById(
+    conversationId: string,
+    userId: string,
+  ): Promise<PublicConversation | null>;
+  markConversationRead(conversationId: string, userId: string): Promise<boolean>;
   findMessagesByConversationId(
     conversationId: string,
     input: {limit: number; cursor?: MessagesCursor},
@@ -108,6 +117,54 @@ export interface ConversationsRepository {
 
 export function directConversationKey(firstUserId: string, secondUserId: string): string {
   return [firstUserId.toLowerCase(), secondUserId.toLowerCase()].sort().join(':');
+}
+
+type UnreadCountRow = {
+  conversationId: string;
+  unreadCount: bigint;
+};
+
+async function findUnreadCounts(
+  userId: string,
+  conversationIds: string[],
+): Promise<Map<string, number>> {
+  if (conversationIds.length === 0) {
+    return new Map();
+  }
+
+  const rows = await prisma.$queryRaw<UnreadCountRow[]>(Prisma.sql`
+    SELECT
+      cp.conversation_id::text AS "conversationId",
+      COUNT(m.id)::bigint AS "unreadCount"
+    FROM conversation_participants cp
+    LEFT JOIN messages m
+      ON m.conversation_id = cp.conversation_id
+      AND m.sender_id <> cp.user_id
+      AND m.deleted_at IS NULL
+      AND m.created_at > COALESCE(cp.last_read_at, cp.joined_at)
+    WHERE cp.user_id = ${userId}::uuid
+      AND cp.conversation_id IN (${Prisma.join(conversationIds.map(id => Prisma.sql`${id}::uuid`))})
+    GROUP BY cp.conversation_id
+  `);
+
+  return new Map(rows.map(row => [row.conversationId, Number(row.unreadCount)]));
+}
+
+async function withUnreadCounts(
+  conversations: ConversationWithRelations[],
+  userId: string,
+): Promise<PublicConversation[]> {
+  const unreadCounts = await findUnreadCounts(
+    userId,
+    conversations.map(conversation => conversation.id),
+  );
+
+  return conversations.map(conversation =>
+    toPublicConversation({
+      ...conversation,
+      unreadCount: unreadCounts.get(conversation.id) ?? 0,
+    }),
+  );
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -228,7 +285,7 @@ export const conversationsRepository: ConversationsRepository = {
       orderBy: {updatedAt: 'desc'},
     });
 
-    return conversations.map(toPublicConversation);
+    return withUnreadCounts(conversations, userId);
   },
 
   findConversationByIdForUser: async (conversationId, userId) => {
@@ -240,7 +297,35 @@ export const conversationsRepository: ConversationsRepository = {
       include: publicConversationInclude,
     });
 
+    if (!conversation) {
+      return null;
+    }
+
+    const [conversationWithUnreadCount] = await withUnreadCounts([conversation], userId);
+    return conversationWithUnreadCount ?? null;
+  },
+
+  findParticipantConversationById: async (conversationId, userId) => {
+    const conversation = await prisma.conversation.findFirst({
+      where: {
+        id: conversationId,
+        participants: {some: {userId}},
+      },
+      include: publicConversationInclude,
+    });
+
     return conversation ? toPublicConversation(conversation) : null;
+  },
+
+  markConversationRead: async (conversationId, userId) => {
+    const updated = await prisma.$executeRaw`
+      UPDATE conversation_participants
+      SET last_read_at = CURRENT_TIMESTAMP
+      WHERE conversation_id = ${conversationId}::uuid
+        AND user_id = ${userId}::uuid
+    `;
+
+    return updated === 1;
   },
 
   findMessagesByConversationId: async (conversationId, input) => {
