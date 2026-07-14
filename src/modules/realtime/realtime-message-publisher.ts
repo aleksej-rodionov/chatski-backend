@@ -71,14 +71,16 @@ export class RegistryRealtimeMessagePublisher implements RealtimeMessagePublishe
     conversation: PublicConversation,
     participant: ConversationParticipant,
   ): void {
-    this.registry.broadcastToUsers(
-      conversation.participants.map(member => member.id),
-      {
-        type: 'participant.left',
-        conversationId: conversation.id,
-        participant,
-      },
-    );
+    const recipientIds = new Set([
+      ...conversation.participants.map(member => member.id),
+      participant.id,
+    ]);
+
+    this.registry.broadcastToUsers([...recipientIds], {
+      type: 'participant.left',
+      conversationId: conversation.id,
+      participant,
+    });
   }
 }
 

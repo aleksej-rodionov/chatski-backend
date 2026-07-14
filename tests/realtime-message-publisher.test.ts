@@ -97,4 +97,29 @@ describe('RegistryRealtimeMessagePublisher', () => {
     expect(participantConnection.send).toHaveBeenCalledTimes(2);
     expect(outsiderConnection.send).not.toHaveBeenCalled();
   });
+
+  it('broadcasts participant.left to remaining participants and the leaver', () => {
+    const registry = new RealtimeConnectionRegistry();
+    const publisher = new RegistryRealtimeMessagePublisher(registry);
+    const senderConnection = createConnection();
+    const participantConnection = createConnection();
+    const outsiderConnection = createConnection();
+    registry.add(sender.id, senderConnection);
+    registry.add(participant.id, participantConnection);
+    registry.add('00000000-0000-4000-8000-000000000000', outsiderConnection);
+    const conversationAfterLeave: PublicConversation = {
+      ...conversation,
+      participants: [{...sender, joinedAt: new Date('2026-01-02T00:00:00Z')}],
+    };
+
+    publisher.publishParticipantLeft(conversationAfterLeave, participant);
+
+    expect(senderConnection.send).toHaveBeenCalledWith(
+      expect.stringContaining('"type":"participant.left"'),
+    );
+    expect(participantConnection.send).toHaveBeenCalledWith(
+      expect.stringContaining('"type":"participant.left"'),
+    );
+    expect(outsiderConnection.send).not.toHaveBeenCalled();
+  });
 });
