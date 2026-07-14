@@ -6,7 +6,10 @@ const usernameSearchQuery = z
   .toLowerCase()
   .min(2)
   .max(64)
-  .regex(/^[a-z0-9]+$/, 'Username search may contain only lowercase letters and numbers')
+  .regex(
+    /^[a-z0-9_]+$/,
+    'Username search may contain only lowercase letters, numbers and underscores',
+  )
   .transform(value => ({q: value, type: 'username' as const}));
 
 const emailSearchQuery = z

@@ -4,9 +4,9 @@ import {searchUsersQuerySchema} from '../src/modules/users/users.schemas.js';
 
 describe('searchUsersQuerySchema', () => {
   it('normalizes username queries and applies the default limit', () => {
-    const result = searchUsersQuerySchema.parse({q: '  Alice1  '});
+    const result = searchUsersQuerySchema.parse({q: '  Alice_1  '});
 
-    expect(result).toEqual({q: 'alice1', type: 'username', limit: 10});
+    expect(result).toEqual({q: 'alice_1', type: 'username', limit: 10});
   });
 
   it('allows full-length email queries', () => {
@@ -24,8 +24,7 @@ describe('searchUsersQuerySchema', () => {
     expect(() => searchUsersQuerySchema.parse({q: 'alice', limit: 51})).toThrow();
   });
 
-  it('rejects username queries with sql wildcard characters', () => {
-    expect(() => searchUsersQuerySchema.parse({q: '__'})).toThrow();
+  it('rejects percent wildcard characters in username queries', () => {
     expect(() => searchUsersQuerySchema.parse({q: '%%'})).toThrow();
   });
 });

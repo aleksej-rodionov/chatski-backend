@@ -1,4 +1,5 @@
 import {prisma} from '../../shared/database/prisma.js';
+import {Prisma} from '../../generated/prisma/client.js';
 import type {PublicUser} from '../auth/auth.types.js';
 import type {PublicSearchUser} from './users.types.js';
 
@@ -28,18 +29,32 @@ const publicSearchUserSelect = {
   username: true,
 } as const;
 
+export function escapeLikePattern(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
 export const usersRepository: UsersRepository = {
   findPublicUserById: id => prisma.user.findUnique({where: {id}, select: publicUserSelect}),
-  searchPublicUsers: ({currentUserId, query, type, limit}) =>
-    prisma.user.findMany({
-      where: {
-        id: {not: currentUserId},
-        ...(type === 'email'
-          ? {email: {equals: query, mode: 'insensitive'}}
-          : {username: {contains: query, mode: 'insensitive'}}),
-      },
-      select: publicSearchUserSelect,
-      orderBy: {username: 'asc'},
-      take: limit,
-    }),
+  searchPublicUsers: ({currentUserId, query, type, limit}) => {
+    if (type === 'email') {
+      return prisma.user.findMany({
+        where: {
+          id: {not: currentUserId},
+          email: {equals: query, mode: 'insensitive'},
+        },
+        select: publicSearchUserSelect,
+        orderBy: {username: 'asc'},
+        take: limit,
+      });
+    }
+
+    return prisma.$queryRaw<PublicSearchUser[]>(Prisma.sql`
+      SELECT id::text, username
+      FROM users
+      WHERE id <> ${currentUserId}::uuid
+        AND username ILIKE ${`%${escapeLikePattern(query)}%`} ESCAPE '\\'
+      ORDER BY username ASC
+      LIMIT ${limit}
+    `);
+  },
 };
