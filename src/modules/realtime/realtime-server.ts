@@ -34,13 +34,30 @@ function unauthorized(socket: Duplex): void {
   socket.destroy();
 }
 
+function badRequest(socket: Duplex): void {
+  socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+  socket.destroy();
+}
+
 function notFound(socket: Duplex): void {
   socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
   socket.destroy();
 }
 
+function parseRequestUrl(request: IncomingMessage): URL | null {
+  try {
+    return new URL(request.url ?? '/', 'http://localhost');
+  } catch {
+    return null;
+  }
+}
+
 function extractAccessToken(request: IncomingMessage): string | null {
-  const url = new URL(request.url ?? '/', 'http://localhost');
+  const url = parseRequestUrl(request);
+  if (!url) {
+    return null;
+  }
+
   const queryToken = url.searchParams.get('accessToken');
   if (queryToken) {
     return queryToken;
@@ -87,7 +104,12 @@ export function attachRealtimeServer(
   });
 
   server.on('upgrade', async (request, socket, head) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
+    const url = parseRequestUrl(request);
+    if (!url) {
+      badRequest(socket);
+      return;
+    }
+
     if (url.pathname !== WEBSOCKET_PATH) {
       notFound(socket);
       return;

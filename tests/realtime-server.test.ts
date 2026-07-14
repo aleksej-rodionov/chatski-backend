@@ -122,6 +122,24 @@ describe('attachRealtimeServer', () => {
     expect(dependencies.dispatcher.handle).not.toHaveBeenCalled();
   });
 
+  it('closes malformed upgrade requests with a controlled response', async () => {
+    const dependencies = createDependencies();
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = {
+      write: vi.fn(),
+      destroy: vi.fn(),
+    };
+
+    server.emit('upgrade', {url: 'http://[::1'} as never, socket, Buffer.alloc(0));
+
+    expect(socket.write).toHaveBeenCalledWith(
+      'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n',
+    );
+    expect(socket.destroy).toHaveBeenCalledOnce();
+    expect(dependencies.tokens.verifyAccessToken).not.toHaveBeenCalled();
+    expect(dependencies.dispatcher.handle).not.toHaveBeenCalled();
+  });
+
   it('removes disconnected sockets and allows reconnecting', async () => {
     const dependencies = createDependencies();
     realtimeServer = attachRealtimeServer(server, dependencies);
