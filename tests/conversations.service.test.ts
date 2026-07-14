@@ -148,6 +148,19 @@ describe('ConversationsService', () => {
     expect(dependencies.repository.createOrFindDirectConversation).not.toHaveBeenCalled();
   });
 
+  it('rejects direct conversations with self regardless of uuid casing', async () => {
+    const dependencies = createDependencies();
+
+    await expect(
+      dependencies.service.createDirectConversation(creator.id, {
+        participantId: creator.id.toUpperCase(),
+      }),
+    ).rejects.toMatchObject({statusCode: 400, code: 'DIRECT_CONVERSATION_WITH_SELF'});
+
+    expect(dependencies.repository.findExistingUserIds).not.toHaveBeenCalled();
+    expect(dependencies.repository.createOrFindDirectConversation).not.toHaveBeenCalled();
+  });
+
   it('rejects direct conversations with missing users', async () => {
     const dependencies = createDependencies();
     vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([]);

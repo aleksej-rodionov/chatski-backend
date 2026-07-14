@@ -91,7 +91,7 @@ export class DefaultConversationsService implements ConversationsService {
     userId: string,
     input: CreateDirectConversationInput,
   ): Promise<DirectConversationResult> {
-    if (input.participantId === userId) {
+    if (input.participantId.toLowerCase() === userId.toLowerCase()) {
       throw DIRECT_CONVERSATION_WITH_SELF;
     }
 
