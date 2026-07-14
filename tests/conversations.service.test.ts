@@ -22,6 +22,7 @@ const participant: ConversationUser = {
 const conversation: PublicConversation = {
   id: '997ca88b-2494-477a-b767-ad8ecbc2e3c7',
   creatorId: creator.id,
+  type: 'GROUP',
   creator,
   participants: [
     {...creator, joinedAt: new Date('2026-01-02T00:00:00Z')},
@@ -29,6 +30,12 @@ const conversation: PublicConversation = {
   ],
   createdAt: new Date('2026-01-02T00:00:00Z'),
   updatedAt: new Date('2026-01-02T00:00:00Z'),
+};
+
+const directConversation: PublicConversation = {
+  ...conversation,
+  id: '6ebbb0cd-2655-4b26-b5f2-25954efdaaf2',
+  type: 'DIRECT',
 };
 
 const messages: PublicMessage[] = [
@@ -62,6 +69,9 @@ function createDependencies() {
         Promise.resolve(userIds.filter(userId => [creator.id, participant.id].includes(userId))),
       ),
     createConversation: vi.fn().mockResolvedValue(conversation),
+    createOrFindDirectConversation: vi
+      .fn()
+      .mockResolvedValue({conversation: directConversation, created: true}),
     addParticipants: vi.fn().mockResolvedValue(conversation),
     leaveConversation: vi.fn().mockResolvedValue(true),
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
@@ -112,6 +122,56 @@ describe('ConversationsService', () => {
     expect(dependencies.repository.createConversation).not.toHaveBeenCalled();
   });
 
+  it('creates or returns an existing direct conversation with another user', async () => {
+    const dependencies = createDependencies();
+
+    const result = await dependencies.service.createDirectConversation(creator.id, {
+      participantId: participant.id,
+    });
+
+    expect(dependencies.repository.findExistingUserIds).toHaveBeenCalledWith([participant.id]);
+    expect(dependencies.repository.createOrFindDirectConversation).toHaveBeenCalledWith(
+      creator.id,
+      participant.id,
+    );
+    expect(result).toEqual({conversation: directConversation, created: true});
+  });
+
+  it('rejects direct conversations with self', async () => {
+    const dependencies = createDependencies();
+
+    await expect(
+      dependencies.service.createDirectConversation(creator.id, {participantId: creator.id}),
+    ).rejects.toMatchObject({statusCode: 400, code: 'DIRECT_CONVERSATION_WITH_SELF'});
+
+    expect(dependencies.repository.findExistingUserIds).not.toHaveBeenCalled();
+    expect(dependencies.repository.createOrFindDirectConversation).not.toHaveBeenCalled();
+  });
+
+  it('rejects direct conversations with self regardless of uuid casing', async () => {
+    const dependencies = createDependencies();
+
+    await expect(
+      dependencies.service.createDirectConversation(creator.id, {
+        participantId: creator.id.toUpperCase(),
+      }),
+    ).rejects.toMatchObject({statusCode: 400, code: 'DIRECT_CONVERSATION_WITH_SELF'});
+
+    expect(dependencies.repository.findExistingUserIds).not.toHaveBeenCalled();
+    expect(dependencies.repository.createOrFindDirectConversation).not.toHaveBeenCalled();
+  });
+
+  it('rejects direct conversations with missing users', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([]);
+
+    await expect(
+      dependencies.service.createDirectConversation(creator.id, {participantId: participant.id}),
+    ).rejects.toMatchObject({statusCode: 400, code: 'PARTICIPANT_NOT_FOUND'});
+
+    expect(dependencies.repository.createOrFindDirectConversation).not.toHaveBeenCalled();
+  });
+
   it('adds participants when the current user is already in the conversation', async () => {
     const dependencies = createDependencies();
 
@@ -128,6 +188,25 @@ describe('ConversationsService', () => {
       participant.id,
     ]);
     expect(result).toEqual(conversation);
+  });
+
+  it('rejects adding participants to direct conversations', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(
+      directConversation,
+    );
+
+    await expect(
+      dependencies.service.addParticipants(creator.id, directConversation.id, {
+        participantIds: [participant.id],
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'DIRECT_CONVERSATION_PARTICIPANTS_LOCKED',
+    });
+
+    expect(dependencies.repository.findExistingUserIds).not.toHaveBeenCalled();
+    expect(dependencies.repository.addParticipants).not.toHaveBeenCalled();
   });
 
   it('rejects adding participants to conversations the current user cannot access', async () => {
@@ -179,6 +258,22 @@ describe('ConversationsService', () => {
     await expect(
       dependencies.service.leaveConversation(creator.id, conversation.id),
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});
+
+    expect(dependencies.repository.leaveConversation).not.toHaveBeenCalled();
+  });
+
+  it('rejects leaving direct conversations', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findConversationByIdForUser).mockResolvedValue(
+      directConversation,
+    );
+
+    await expect(
+      dependencies.service.leaveConversation(creator.id, directConversation.id),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'DIRECT_CONVERSATION_PARTICIPANTS_LOCKED',
+    });
 
     expect(dependencies.repository.leaveConversation).not.toHaveBeenCalled();
   });

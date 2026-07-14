@@ -60,6 +60,8 @@ model RefreshToken {
 model Conversation {
   id           String                    @id @default(uuid()) @db.Uuid
   creatorId    String                    @map("creator_id") @db.Uuid
+  type         ConversationType          @default(GROUP)
+  directKey    String?                   @unique @map("direct_key") @db.VarChar(73)
   createdAt    DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
   creator      User                      @relation("ConversationCreator", fields: [creatorId], references: [id], onDelete: Restrict)
@@ -69,6 +71,11 @@ model Conversation {
   @@index([creatorId])
   @@index([updatedAt])
   @@map("conversations")
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
 }
 
 model ConversationParticipant {

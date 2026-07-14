@@ -25,6 +25,7 @@ const publicMessageInclude = {
 type ConversationWithRelations = {
   id: string;
   creatorId: string;
+  type: PublicConversation['type'];
   creator: PublicConversation['creator'];
   participants: Array<{
     joinedAt: Date;
@@ -49,6 +50,7 @@ function toPublicConversation(conversation: ConversationWithRelations): PublicCo
   return {
     id: conversation.id,
     creatorId: conversation.creatorId,
+    type: conversation.type,
     creator: conversation.creator,
     participants: conversation.participants.map(participant => ({
       ...participant.user,
@@ -77,9 +79,18 @@ export type MessagesCursor = {
   beforeId: string;
 };
 
+export type DirectConversationResult = {
+  conversation: PublicConversation;
+  created: boolean;
+};
+
 export interface ConversationsRepository {
   findExistingUserIds(userIds: string[]): Promise<string[]>;
   createConversation(creatorId: string, participantIds: string[]): Promise<PublicConversation>;
+  createOrFindDirectConversation(
+    creatorId: string,
+    participantId: string,
+  ): Promise<DirectConversationResult>;
   addParticipants(conversationId: string, participantIds: string[]): Promise<PublicConversation>;
   leaveConversation(conversationId: string, userId: string): Promise<boolean>;
   findConversationsByUserId(userId: string): Promise<PublicConversation[]>;
@@ -93,6 +104,14 @@ export interface ConversationsRepository {
   ): Promise<PublicMessage[]>;
   createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
   softDeleteOwnMessage(conversationId: string, messageId: string, userId: string): Promise<boolean>;
+}
+
+export function directConversationKey(firstUserId: string, secondUserId: string): string {
+  return [firstUserId.toLowerCase(), secondUserId.toLowerCase()].sort().join(':');
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
 export const conversationsRepository: ConversationsRepository = {
@@ -109,6 +128,7 @@ export const conversationsRepository: ConversationsRepository = {
     const conversation = await prisma.conversation.create({
       data: {
         creatorId,
+        type: 'GROUP',
         participants: {
           createMany: {
             data: participantIds.map(userId => ({userId})),
@@ -119,6 +139,47 @@ export const conversationsRepository: ConversationsRepository = {
     });
 
     return toPublicConversation(conversation);
+  },
+
+  createOrFindDirectConversation: async (creatorId, participantId) => {
+    const directKey = directConversationKey(creatorId, participantId);
+
+    const existingConversation = await prisma.conversation.findUnique({
+      where: {directKey},
+      include: publicConversationInclude,
+    });
+    if (existingConversation) {
+      return {conversation: toPublicConversation(existingConversation), created: false};
+    }
+
+    try {
+      const conversation = await prisma.conversation.create({
+        data: {
+          creatorId,
+          type: 'DIRECT',
+          directKey,
+          participants: {
+            createMany: {
+              data: [{userId: creatorId}, {userId: participantId}],
+            },
+          },
+        },
+        include: publicConversationInclude,
+      });
+
+      return {conversation: toPublicConversation(conversation), created: true};
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) {
+        throw error;
+      }
+
+      const conversation = await prisma.conversation.findUniqueOrThrow({
+        where: {directKey},
+        include: publicConversationInclude,
+      });
+
+      return {conversation: toPublicConversation(conversation), created: false};
+    }
   },
 
   addParticipants: async (conversationId, participantIds) => {

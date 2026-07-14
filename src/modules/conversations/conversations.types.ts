@@ -7,9 +7,12 @@ export type ConversationParticipant = ConversationUser & {
   joinedAt: Date;
 };
 
+export type ConversationType = 'DIRECT' | 'GROUP';
+
 export type PublicConversation = {
   id: string;
   creatorId: string;
+  type: ConversationType;
   creator: ConversationUser;
   participants: ConversationParticipant[];
   createdAt: Date;

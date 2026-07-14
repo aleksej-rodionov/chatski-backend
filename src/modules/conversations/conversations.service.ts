@@ -5,9 +5,14 @@ import {
   realtimeMessagePublisher,
   type RealtimeMessagePublisher,
 } from '../realtime/realtime-message-publisher.js';
-import {conversationsRepository, type ConversationsRepository} from './conversations.repository.js';
+import {
+  conversationsRepository,
+  type ConversationsRepository,
+  type DirectConversationResult,
+} from './conversations.repository.js';
 import type {
   AddParticipantsInput,
+  CreateDirectConversationInput,
   CreateConversationInput,
   MessagesHistoryQuery,
   SendMessageInput,
@@ -19,6 +24,16 @@ const PARTICIPANT_NOT_FOUND = new AppError(
   'PARTICIPANT_NOT_FOUND',
   'One or more participants do not exist',
 );
+const DIRECT_CONVERSATION_WITH_SELF = new AppError(
+  400,
+  'DIRECT_CONVERSATION_WITH_SELF',
+  'Direct conversation participant must be another user',
+);
+const DIRECT_CONVERSATION_PARTICIPANTS_LOCKED = new AppError(
+  400,
+  'DIRECT_CONVERSATION_PARTICIPANTS_LOCKED',
+  'Direct conversations cannot have additional participants',
+);
 
 export type SendMessageOptions = {
   requestId?: string;
@@ -26,6 +41,10 @@ export type SendMessageOptions = {
 
 export interface ConversationsService {
   createConversation(userId: string, input: CreateConversationInput): Promise<PublicConversation>;
+  createDirectConversation(
+    userId: string,
+    input: CreateDirectConversationInput,
+  ): Promise<DirectConversationResult>;
   addParticipants(
     userId: string,
     conversationId: string,
@@ -68,12 +87,31 @@ export class DefaultConversationsService implements ConversationsService {
     return this.repository.createConversation(userId, participantIds);
   }
 
+  async createDirectConversation(
+    userId: string,
+    input: CreateDirectConversationInput,
+  ): Promise<DirectConversationResult> {
+    if (input.participantId.toLowerCase() === userId.toLowerCase()) {
+      throw DIRECT_CONVERSATION_WITH_SELF;
+    }
+
+    const existingUserIds = await this.repository.findExistingUserIds([input.participantId]);
+    if (existingUserIds.length !== 1) {
+      throw PARTICIPANT_NOT_FOUND;
+    }
+
+    return this.repository.createOrFindDirectConversation(userId, input.participantId);
+  }
+
   async addParticipants(
     userId: string,
     conversationId: string,
     input: AddParticipantsInput,
   ): Promise<PublicConversation> {
-    await this.ensureParticipant(userId, conversationId);
+    const conversation = await this.ensureParticipant(userId, conversationId);
+    if (conversation.type === 'DIRECT') {
+      throw DIRECT_CONVERSATION_PARTICIPANTS_LOCKED;
+    }
 
     const participantIds = Array.from(new Set(input.participantIds));
     const existingUserIds = await this.repository.findExistingUserIds(participantIds);
@@ -86,7 +124,11 @@ export class DefaultConversationsService implements ConversationsService {
   }
 
   async leaveConversation(userId: string, conversationId: string): Promise<void> {
-    await this.ensureParticipant(userId, conversationId);
+    const conversation = await this.ensureParticipant(userId, conversationId);
+    if (conversation.type === 'DIRECT') {
+      throw DIRECT_CONVERSATION_PARTICIPANTS_LOCKED;
+    }
+
     await this.repository.leaveConversation(conversationId, userId);
   }
 

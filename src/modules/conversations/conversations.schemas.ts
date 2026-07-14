@@ -15,6 +15,10 @@ export const createConversationSchema = z.object({
   participantIds: z.array(z.string().uuid()).min(1).max(50),
 });
 
+export const createDirectConversationSchema = z.object({
+  participantId: z.string().uuid(),
+});
+
 export const addParticipantsSchema = createConversationSchema;
 
 export const messagesHistoryQuerySchema = z
@@ -39,6 +43,7 @@ export const sendMessageSchema = z.object({
 export type ConversationIdParams = z.infer<typeof conversationIdSchema>;
 export type MessageIdParams = z.infer<typeof messageIdSchema>;
 export type CreateConversationInput = z.infer<typeof createConversationSchema>;
+export type CreateDirectConversationInput = z.infer<typeof createDirectConversationSchema>;
 export type AddParticipantsInput = z.infer<typeof addParticipantsSchema>;
 export type MessagesHistoryQuery = z.infer<typeof messagesHistoryQuerySchema>;
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
