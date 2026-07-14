@@ -1,6 +1,10 @@
 import {prisma} from '../../shared/database/prisma.js';
 import {Prisma} from '../../generated/prisma/client.js';
-import type {PublicConversation, PublicMessage} from './conversations.types.js';
+import type {
+  ConversationParticipant,
+  PublicConversation,
+  PublicMessage,
+} from './conversations.types.js';
 
 const conversationUserSelect = {
   id: true,
@@ -88,6 +92,11 @@ export type DirectConversationResult = {
   created: boolean;
 };
 
+export type AddParticipantsResult = {
+  conversation: PublicConversation;
+  addedParticipants: ConversationParticipant[];
+};
+
 export interface ConversationsRepository {
   findExistingUserIds(userIds: string[]): Promise<string[]>;
   createConversation(creatorId: string, participantIds: string[]): Promise<PublicConversation>;
@@ -95,7 +104,7 @@ export interface ConversationsRepository {
     creatorId: string,
     participantId: string,
   ): Promise<DirectConversationResult>;
-  addParticipants(conversationId: string, participantIds: string[]): Promise<PublicConversation>;
+  addParticipants(conversationId: string, participantIds: string[]): Promise<AddParticipantsResult>;
   leaveConversation(conversationId: string, userId: string): Promise<boolean>;
   findConversationsByUserId(userId: string): Promise<PublicConversation[]>;
   findConversationByIdForUser(
@@ -112,7 +121,11 @@ export interface ConversationsRepository {
     input: {limit: number; cursor?: MessagesCursor},
   ): Promise<PublicMessage[]>;
   createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
-  softDeleteOwnMessage(conversationId: string, messageId: string, userId: string): Promise<boolean>;
+  softDeleteOwnMessage(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+  ): Promise<PublicMessage | null>;
 }
 
 export function directConversationKey(firstUserId: string, secondUserId: string): string {
@@ -122,6 +135,10 @@ export function directConversationKey(firstUserId: string, secondUserId: string)
 type UnreadCountRow = {
   conversationId: string;
   unreadCount: bigint;
+};
+
+type InsertedParticipantRow = {
+  userId: string;
 };
 
 async function findUnreadCounts(
@@ -240,26 +257,45 @@ export const conversationsRepository: ConversationsRepository = {
   },
 
   addParticipants: async (conversationId, participantIds) => {
-    const conversation = await prisma.$transaction(async transaction => {
-      const created = await transaction.conversationParticipant.createMany({
-        data: participantIds.map(userId => ({conversationId, userId})),
-        skipDuplicates: true,
-      });
+    const {conversation, insertedParticipantIds} = await prisma.$transaction(async transaction => {
+      const insertedParticipants = await transaction.$queryRaw<InsertedParticipantRow[]>(
+        Prisma.sql`
+          INSERT INTO conversation_participants (conversation_id, user_id)
+          VALUES ${Prisma.join(participantIds.map(userId => Prisma.sql`(${conversationId}::uuid, ${userId}::uuid)`))}
+          ON CONFLICT DO NOTHING
+          RETURNING user_id::text AS "userId"
+        `,
+      );
 
-      if (created.count > 0) {
+      if (insertedParticipants.length > 0) {
         await transaction.conversation.update({
           where: {id: conversationId},
           data: {updatedAt: new Date()},
         });
       }
 
-      return transaction.conversation.findUniqueOrThrow({
+      const updatedConversation = await transaction.conversation.findUniqueOrThrow({
         where: {id: conversationId},
         include: publicConversationInclude,
       });
+
+      return {
+        conversation: updatedConversation,
+        insertedParticipantIds: insertedParticipants.map(participant => participant.userId),
+      };
     });
 
-    return toPublicConversation(conversation);
+    const publicConversation = toPublicConversation(conversation);
+    const insertedParticipantIdSet = new Set(
+      insertedParticipantIds.map(participantId => participantId.toLowerCase()),
+    );
+
+    return {
+      conversation: publicConversation,
+      addedParticipants: publicConversation.participants.filter(participant =>
+        insertedParticipantIdSet.has(participant.id.toLowerCase()),
+      ),
+    };
   },
 
   leaveConversation: (conversationId, userId) =>
@@ -391,8 +427,13 @@ export const conversationsRepository: ConversationsRepository = {
       });
 
       if (updated.count !== 1) {
-        return false;
+        return null;
       }
+
+      const deletedMessage = await transaction.message.findUniqueOrThrow({
+        where: {id: messageId},
+        include: publicMessageInclude,
+      });
 
       await transaction.$executeRaw(
         Prisma.sql`
@@ -402,6 +443,6 @@ export const conversationsRepository: ConversationsRepository = {
         `,
       );
 
-      return true;
+      return toPublicMessage(deletedMessage);
     }),
 };

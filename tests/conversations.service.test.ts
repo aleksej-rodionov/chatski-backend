@@ -39,6 +39,17 @@ const directConversation: PublicConversation = {
   type: 'DIRECT',
 };
 
+const addedParticipant = {
+  id: 'ac3e169d-b3f6-4533-a68d-c4d2457a4999',
+  username: 'new_participant',
+  joinedAt: new Date('2026-01-02T00:03:00Z'),
+};
+const concurrentlyAddedParticipant = {
+  id: '3e8ae7fb-87bc-4eb3-98b0-53529eaafdf2',
+  username: 'concurrent_participant',
+  joinedAt: new Date('2026-01-02T00:03:01Z'),
+};
+
 const messages: PublicMessage[] = [
   {
     id: 'f847f4fa-38f6-44e0-b53a-e494109a2070',
@@ -73,7 +84,7 @@ function createDependencies() {
     createOrFindDirectConversation: vi
       .fn()
       .mockResolvedValue({conversation: directConversation, created: true}),
-    addParticipants: vi.fn().mockResolvedValue(conversation),
+    addParticipants: vi.fn().mockResolvedValue({conversation, addedParticipants: []}),
     leaveConversation: vi.fn().mockResolvedValue(true),
     findConversationsByUserId: vi.fn().mockResolvedValue([conversation]),
     findConversationByIdForUser: vi.fn().mockResolvedValue(conversation),
@@ -81,10 +92,15 @@ function createDependencies() {
     markConversationRead: vi.fn().mockResolvedValue(true),
     findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
     createMessage: vi.fn().mockResolvedValue(messages[0]),
-    softDeleteOwnMessage: vi.fn().mockResolvedValue(true),
+    softDeleteOwnMessage: vi
+      .fn()
+      .mockResolvedValue({...messages[0], content: '', deletedAt: new Date()}),
   };
   const messagePublisher: RealtimeMessagePublisher = {
     publishMessageCreated: vi.fn(),
+    publishMessageDeleted: vi.fn(),
+    publishParticipantsAdded: vi.fn(),
+    publishParticipantLeft: vi.fn(),
   };
   const service = new DefaultConversationsService(repository, messagePublisher);
 
@@ -177,20 +193,97 @@ describe('ConversationsService', () => {
 
   it('adds participants when the current user is already in the conversation', async () => {
     const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [addedParticipant],
+    });
 
     const result = await dependencies.service.addParticipants(creator.id, conversation.id, {
-      participantIds: [participant.id, participant.id],
+      participantIds: [addedParticipant.id, addedParticipant.id],
     });
 
     expect(dependencies.repository.findParticipantConversationById).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
     );
-    expect(dependencies.repository.findExistingUserIds).toHaveBeenCalledWith([participant.id]);
+    expect(dependencies.repository.findExistingUserIds).toHaveBeenCalledWith([addedParticipant.id]);
     expect(dependencies.repository.addParticipants).toHaveBeenCalledWith(conversation.id, [
-      participant.id,
+      addedParticipant.id,
     ]);
-    expect(result).toEqual(conversation);
+    expect(dependencies.messagePublisher.publishParticipantsAdded).toHaveBeenCalledWith(
+      updatedConversation,
+      [addedParticipant],
+    );
+    expect(result).toEqual(updatedConversation);
+  });
+
+  it('publishes only participants actually inserted by the current add participants call', async () => {
+    const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant, concurrentlyAddedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [addedParticipant],
+    });
+
+    await dependencies.service.addParticipants(creator.id, conversation.id, {
+      participantIds: [addedParticipant.id],
+    });
+
+    expect(dependencies.messagePublisher.publishParticipantsAdded).toHaveBeenCalledWith(
+      updatedConversation,
+      [addedParticipant],
+    );
+  });
+
+  it('publishes added participants when requested uuid casing differs from stored casing', async () => {
+    const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [addedParticipant],
+    });
+
+    await dependencies.service.addParticipants(creator.id, conversation.id, {
+      participantIds: [addedParticipant.id.toUpperCase()],
+    });
+
+    expect(dependencies.messagePublisher.publishParticipantsAdded).toHaveBeenCalledWith(
+      updatedConversation,
+      [addedParticipant],
+    );
+  });
+
+  it('does not publish participant.added when the insert was skipped by a concurrent request', async () => {
+    const dependencies = createDependencies();
+    const updatedConversation = {
+      ...conversation,
+      participants: [...conversation.participants, addedParticipant],
+    };
+    vi.mocked(dependencies.repository.findExistingUserIds).mockResolvedValue([addedParticipant.id]);
+    vi.mocked(dependencies.repository.addParticipants).mockResolvedValue({
+      conversation: updatedConversation,
+      addedParticipants: [],
+    });
+
+    const result = await dependencies.service.addParticipants(creator.id, conversation.id, {
+      participantIds: [addedParticipant.id],
+    });
+
+    expect(dependencies.messagePublisher.publishParticipantsAdded).not.toHaveBeenCalled();
+    expect(result).toEqual(updatedConversation);
   });
 
   it('rejects adding participants to direct conversations', async () => {
@@ -241,6 +334,10 @@ describe('ConversationsService', () => {
 
   it('lets the current user leave a conversation they participate in', async () => {
     const dependencies = createDependencies();
+    const remainingParticipantsConversation = {
+      ...conversation,
+      participants: [conversation.participants[1]],
+    };
 
     await dependencies.service.leaveConversation(creator.id, conversation.id);
 
@@ -251,6 +348,10 @@ describe('ConversationsService', () => {
     expect(dependencies.repository.leaveConversation).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
+    );
+    expect(dependencies.messagePublisher.publishParticipantLeft).toHaveBeenCalledWith(
+      remainingParticipantsConversation,
+      conversation.participants[0],
     );
   });
 
@@ -464,6 +565,8 @@ describe('ConversationsService', () => {
 
   it('soft deletes the current user message after checking conversation membership', async () => {
     const dependencies = createDependencies();
+    const deletedMessage = {...messages[0], content: '', deletedAt: new Date()};
+    vi.mocked(dependencies.repository.softDeleteOwnMessage).mockResolvedValue(deletedMessage);
 
     await dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[0].id);
 
@@ -475,6 +578,10 @@ describe('ConversationsService', () => {
       conversation.id,
       messages[0].id,
       creator.id,
+    );
+    expect(dependencies.messagePublisher.publishMessageDeleted).toHaveBeenCalledWith(
+      conversation,
+      deletedMessage,
     );
   });
 
@@ -491,7 +598,7 @@ describe('ConversationsService', () => {
 
   it('rejects deleting missing or non-owned messages', async () => {
     const dependencies = createDependencies();
-    vi.mocked(dependencies.repository.softDeleteOwnMessage).mockResolvedValue(false);
+    vi.mocked(dependencies.repository.softDeleteOwnMessage).mockResolvedValue(null);
 
     await expect(
       dependencies.service.deleteOwnMessage(creator.id, conversation.id, messages[1].id),
