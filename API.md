@@ -550,3 +550,9 @@ conversation, чтобы отправлять сообщения в него.
 Для ручной проверки импортируйте Postman collection из
 `postman/chatski-backend.postman_collection.json` и local environment из
 `postman/chatski-backend-local.postman_environment.json`.
+
+Для сценариев с поиском пользователей и созданием чатов нужен второй тестовый
+пользователь. В Postman environment для него есть отдельные переменные:
+`targetEmail`, `targetUsername`, `targetPassword`. Сначала зарегистрируйте и
+подтвердите target user, затем залогиньтесь основным пользователем и выполните
+`GET /users/search` — он заполнит `targetUserId`.
