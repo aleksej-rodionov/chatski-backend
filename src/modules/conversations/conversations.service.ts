@@ -121,7 +121,26 @@ export class DefaultConversationsService implements ConversationsService {
       throw PARTICIPANT_NOT_FOUND;
     }
 
-    return this.repository.addParticipants(conversationId, participantIds);
+    const updatedConversation = await this.repository.addParticipants(
+      conversationId,
+      participantIds,
+    );
+    const existingParticipantIds = new Set(
+      conversation.participants.map(participant => participant.id),
+    );
+    const addedParticipants = updatedConversation.participants.filter(
+      participant => !existingParticipantIds.has(participant.id),
+    );
+
+    if (addedParticipants.length > 0) {
+      try {
+        this.messagePublisher.publishParticipantsAdded(updatedConversation, addedParticipants);
+      } catch (error) {
+        logger.warn({err: error, conversationId}, 'Failed to publish participants added');
+      }
+    }
+
+    return updatedConversation;
   }
 
   async leaveConversation(userId: string, conversationId: string): Promise<void> {
@@ -130,7 +149,19 @@ export class DefaultConversationsService implements ConversationsService {
       throw DIRECT_CONVERSATION_PARTICIPANTS_LOCKED;
     }
 
-    await this.repository.leaveConversation(conversationId, userId);
+    const left = await this.repository.leaveConversation(conversationId, userId);
+    if (!left) {
+      throw new NotFoundError('Conversation not found');
+    }
+
+    const participant = conversation.participants.find(member => member.id === userId);
+    if (participant) {
+      try {
+        this.messagePublisher.publishParticipantLeft(conversation, participant);
+      } catch (error) {
+        logger.warn({err: error, conversationId, userId}, 'Failed to publish participant left');
+      }
+    }
   }
 
   findMyConversations(userId: string): Promise<PublicConversation[]> {
@@ -197,11 +228,21 @@ export class DefaultConversationsService implements ConversationsService {
   }
 
   async deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void> {
-    await this.ensureParticipant(userId, conversationId);
+    const conversation = await this.ensureParticipant(userId, conversationId);
 
-    const deleted = await this.repository.softDeleteOwnMessage(conversationId, messageId, userId);
-    if (!deleted) {
+    const deletedMessage = await this.repository.softDeleteOwnMessage(
+      conversationId,
+      messageId,
+      userId,
+    );
+    if (!deletedMessage) {
       throw new NotFoundError('Message not found');
+    }
+
+    try {
+      this.messagePublisher.publishMessageDeleted(conversation, deletedMessage);
+    } catch (error) {
+      logger.warn({err: error, conversationId, messageId}, 'Failed to publish message deleted');
     }
   }
 

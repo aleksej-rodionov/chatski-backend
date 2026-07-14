@@ -112,7 +112,11 @@ export interface ConversationsRepository {
     input: {limit: number; cursor?: MessagesCursor},
   ): Promise<PublicMessage[]>;
   createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
-  softDeleteOwnMessage(conversationId: string, messageId: string, userId: string): Promise<boolean>;
+  softDeleteOwnMessage(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+  ): Promise<PublicMessage | null>;
 }
 
 export function directConversationKey(firstUserId: string, secondUserId: string): string {
@@ -391,8 +395,13 @@ export const conversationsRepository: ConversationsRepository = {
       });
 
       if (updated.count !== 1) {
-        return false;
+        return null;
       }
+
+      const deletedMessage = await transaction.message.findUniqueOrThrow({
+        where: {id: messageId},
+        include: publicMessageInclude,
+      });
 
       await transaction.$executeRaw(
         Prisma.sql`
@@ -402,6 +411,6 @@ export const conversationsRepository: ConversationsRepository = {
         `,
       );
 
-      return true;
+      return toPublicMessage(deletedMessage);
     }),
 };

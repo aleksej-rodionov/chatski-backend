@@ -1,4 +1,8 @@
-import type {PublicConversation, PublicMessage} from '../conversations/conversations.types.js';
+import type {
+  ConversationParticipant,
+  PublicConversation,
+  PublicMessage,
+} from '../conversations/conversations.types.js';
 import {
   realtimeConnectionRegistry,
   type RealtimeConnectionRegistry,
@@ -9,6 +13,15 @@ export interface RealtimeMessagePublisher {
     conversation: PublicConversation,
     message: PublicMessage,
     requestId?: string,
+  ): void;
+  publishMessageDeleted(conversation: PublicConversation, message: PublicMessage): void;
+  publishParticipantsAdded(
+    conversation: PublicConversation,
+    participants: ConversationParticipant[],
+  ): void;
+  publishParticipantLeft(
+    conversation: PublicConversation,
+    participant: ConversationParticipant,
   ): void;
 }
 
@@ -26,6 +39,44 @@ export class RegistryRealtimeMessagePublisher implements RealtimeMessagePublishe
         type: 'message.created',
         message,
         requestId,
+      },
+    );
+  }
+
+  publishMessageDeleted(conversation: PublicConversation, message: PublicMessage): void {
+    this.registry.broadcastToUsers(
+      conversation.participants.map(participant => participant.id),
+      {
+        type: 'message.deleted',
+        message,
+      },
+    );
+  }
+
+  publishParticipantsAdded(
+    conversation: PublicConversation,
+    participants: ConversationParticipant[],
+  ): void {
+    this.registry.broadcastToUsers(
+      conversation.participants.map(participant => participant.id),
+      {
+        type: 'participant.added',
+        conversation,
+        participants,
+      },
+    );
+  }
+
+  publishParticipantLeft(
+    conversation: PublicConversation,
+    participant: ConversationParticipant,
+  ): void {
+    this.registry.broadcastToUsers(
+      conversation.participants.map(member => member.id),
+      {
+        type: 'participant.left',
+        conversationId: conversation.id,
+        participant,
       },
     );
   }
