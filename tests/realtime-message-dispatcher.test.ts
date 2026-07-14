@@ -38,6 +38,7 @@ function createConnection() {
 function createConversationsService(): ConversationsService {
   return {
     createConversation: vi.fn(),
+    createDirectConversation: vi.fn(),
     addParticipants: vi.fn(),
     leaveConversation: vi.fn(),
     findMyConversations: vi.fn(),

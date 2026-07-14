@@ -7,6 +7,7 @@ import {validateQuery} from '../../shared/http/validate-query.js';
 import {
   addParticipants,
   createConversation,
+  createDirectConversation,
   deleteMessage,
   getConversation,
   leaveConversation,
@@ -18,6 +19,7 @@ import {
   addParticipantsSchema,
   conversationIdSchema,
   createConversationSchema,
+  createDirectConversationSchema,
   messageIdSchema,
   messagesHistoryQuerySchema,
   sendMessageSchema,
@@ -29,6 +31,11 @@ conversationsRouter.use(requireAuth);
 
 conversationsRouter.post('/', validateBody(createConversationSchema), createConversation);
 conversationsRouter.get('/', listMyConversations);
+conversationsRouter.post(
+  '/direct',
+  validateBody(createDirectConversationSchema),
+  createDirectConversation,
+);
 conversationsRouter.post(
   '/:id/participants',
   validateParams(conversationIdSchema),

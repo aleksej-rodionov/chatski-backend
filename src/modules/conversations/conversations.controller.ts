@@ -6,8 +6,9 @@ import {conversationsService} from './conversations.service.js';
 import type {
   AddParticipantsInput,
   ConversationIdParams,
-  MessageIdParams,
   CreateConversationInput,
+  CreateDirectConversationInput,
+  MessageIdParams,
   MessagesHistoryQuery,
   SendMessageInput,
 } from './conversations.schemas.js';
@@ -19,6 +20,15 @@ export const createConversation: RequestHandler = async (request, response) => {
   );
 
   response.status(201).json({conversation});
+};
+
+export const createDirectConversation: RequestHandler = async (request, response) => {
+  const result = await conversationsService.createDirectConversation(
+    (request as AuthenticatedRequest).user.id,
+    request.body as CreateDirectConversationInput,
+  );
+
+  response.status(result.created ? 201 : 200).json({conversation: result.conversation});
 };
 
 export const listMyConversations: RequestHandler = async (request, response) => {
