@@ -22,7 +22,7 @@ server.on('error', error => {
 
 function shutdown(signal: NodeJS.Signals): void {
   if (isShuttingDown) {
-    return;
+    return; //todo comment just to create any diff be able to create PR to cummon сodex-reviewer to review the task 37 diffs
   }
 
   isShuttingDown = true;
