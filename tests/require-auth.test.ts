@@ -28,6 +28,7 @@ function createDependencies() {
   };
   const users: UsersService = {
     findCurrentUser: vi.fn().mockResolvedValue(user),
+    searchUsers: vi.fn(),
   };
   const middleware = createRequireAuth(tokens, users);
   const response = {} as Response;

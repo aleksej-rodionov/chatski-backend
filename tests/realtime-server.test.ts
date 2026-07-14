@@ -59,6 +59,7 @@ function createDependencies() {
   };
   const users: UsersService = {
     findCurrentUser: vi.fn().mockResolvedValue(user),
+    searchUsers: vi.fn(),
   };
   const registry = new RealtimeConnectionRegistry();
   const dispatcher: RealtimeMessageDispatcher = {
