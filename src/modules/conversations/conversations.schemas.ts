@@ -37,6 +37,7 @@ export const messagesHistoryQuerySchema = z
   });
 
 export const sendMessageSchema = z.object({
+  clientMessageId: z.string().uuid(),
   content: z.string().trim().min(1).max(4000),
 });
 

@@ -19,6 +19,7 @@ const conversationId = '997ca88b-2494-477a-b767-ad8ecbc2e3c7';
 
 const message: PublicMessage = {
   id: 'f847f4fa-38f6-44e0-b53a-e494109a2070',
+  clientMessageId: '066fd745-b52c-4220-a496-7851cbdf5043',
   conversationId,
   senderId: sender.id,
   sender: {id: sender.id, username: sender.username},
@@ -45,7 +46,7 @@ function createConversationsService(): ConversationsService {
     findConversation: vi.fn(),
     markConversationRead: vi.fn(),
     findMessages: vi.fn(),
-    sendMessage: vi.fn().mockResolvedValue(message),
+    sendMessage: vi.fn().mockResolvedValue({message, created: true}),
     deleteOwnMessage: vi.fn(),
   };
 }
@@ -62,6 +63,7 @@ describe('RealtimeMessageDispatcher', () => {
       JSON.stringify({
         type: 'message.send',
         conversationId,
+        clientMessageId: message.clientMessageId,
         content: '  Hello over websocket  ',
         requestId: 'client-request-1',
       }),
@@ -71,6 +73,7 @@ describe('RealtimeMessageDispatcher', () => {
       sender.id,
       conversationId,
       {
+        clientMessageId: message.clientMessageId,
         content: 'Hello over websocket',
       },
       {
@@ -94,6 +97,32 @@ describe('RealtimeMessageDispatcher', () => {
     expect(conversations.sendMessage).not.toHaveBeenCalled();
   });
 
+  it('acknowledges a deduplicated message without creating another event', async () => {
+    const conversations = createConversationsService();
+    vi.mocked(conversations.sendMessage).mockResolvedValue({message, created: false});
+    const dispatcher = new RealtimeMessageDispatcher(conversations);
+    const senderConnection = createConnection();
+
+    await dispatcher.handle(
+      sender,
+      senderConnection,
+      JSON.stringify({
+        type: 'message.send',
+        conversationId,
+        clientMessageId: message.clientMessageId,
+        content: message.content,
+        requestId: 'retry-1',
+      }),
+    );
+
+    expect(senderConnection.send).toHaveBeenCalledWith(
+      expect.stringContaining('"type":"message.ack"'),
+    );
+    expect(senderConnection.send).toHaveBeenCalledWith(
+      expect.stringContaining('"deduplicated":true'),
+    );
+  });
+
   it('sends an authorization error when the sender cannot access the conversation', async () => {
     const conversations = createConversationsService();
     vi.mocked(conversations.sendMessage).mockRejectedValue(
@@ -105,7 +134,12 @@ describe('RealtimeMessageDispatcher', () => {
     await dispatcher.handle(
       sender,
       senderConnection,
-      JSON.stringify({type: 'message.send', conversationId, content: 'Hello'}),
+      JSON.stringify({
+        type: 'message.send',
+        conversationId,
+        clientMessageId: message.clientMessageId,
+        content: 'Hello',
+      }),
     );
 
     expect(senderConnection.send).toHaveBeenCalledWith(

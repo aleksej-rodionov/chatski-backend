@@ -44,6 +44,7 @@ type ConversationWithRelations = {
 
 type MessageWithRelations = {
   id: string;
+  clientMessageId: string;
   conversationId: string;
   senderId: string;
   sender: PublicMessage['sender'];
@@ -72,6 +73,7 @@ function toPublicConversation(conversation: ConversationWithRelations): PublicCo
 function toPublicMessage(message: MessageWithRelations): PublicMessage {
   return {
     id: message.id,
+    clientMessageId: message.clientMessageId,
     conversationId: message.conversationId,
     senderId: message.senderId,
     sender: message.sender,
@@ -97,6 +99,11 @@ export type AddParticipantsResult = {
   addedParticipants: ConversationParticipant[];
 };
 
+export type CreateMessageResult = {
+  message: PublicMessage;
+  created: boolean;
+};
+
 export interface ConversationsRepository {
   findExistingUserIds(userIds: string[]): Promise<string[]>;
   createConversation(creatorId: string, participantIds: string[]): Promise<PublicConversation>;
@@ -120,7 +127,12 @@ export interface ConversationsRepository {
     conversationId: string,
     input: {limit: number; cursor?: MessagesCursor},
   ): Promise<PublicMessage[]>;
-  createMessage(conversationId: string, senderId: string, content: string): Promise<PublicMessage>;
+  createMessage(
+    conversationId: string,
+    senderId: string,
+    clientMessageId: string,
+    content: string,
+  ): Promise<CreateMessageResult>;
   softDeleteOwnMessage(
     conversationId: string,
     messageId: string,
@@ -388,25 +400,42 @@ export const conversationsRepository: ConversationsRepository = {
     return messages.map(toPublicMessage);
   },
 
-  createMessage: async (conversationId, senderId, content) => {
-    const message = await prisma.$transaction(async transaction => {
-      const createdMessage = await transaction.message.create({
-        data: {conversationId, senderId, content},
+  createMessage: async (conversationId, senderId, clientMessageId, content) => {
+    try {
+      const message = await prisma.$transaction(async transaction => {
+        const createdMessage = await transaction.message.create({
+          data: {conversationId, senderId, clientMessageId, content},
+          include: publicMessageInclude,
+        });
+
+        await transaction.$executeRaw(
+          Prisma.sql`
+            UPDATE conversations
+            SET updated_at = GREATEST(updated_at, ${createdMessage.createdAt})
+            WHERE id = ${conversationId}::uuid
+          `,
+        );
+
+        return createdMessage;
+      });
+
+      return {message: toPublicMessage(message), created: true};
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+        throw error;
+      }
+
+      const existingMessage = await prisma.message.findUnique({
+        where: {senderId_clientMessageId: {senderId, clientMessageId}},
         include: publicMessageInclude,
       });
 
-      await transaction.$executeRaw(
-        Prisma.sql`
-          UPDATE conversations
-          SET updated_at = GREATEST(updated_at, ${createdMessage.createdAt})
-          WHERE id = ${conversationId}::uuid
-        `,
-      );
+      if (!existingMessage) {
+        throw error;
+      }
 
-      return createdMessage;
-    });
-
-    return toPublicMessage(message);
+      return {message: toPublicMessage(existingMessage), created: false};
+    }
   },
 
   softDeleteOwnMessage: (conversationId, messageId, userId) =>

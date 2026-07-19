@@ -458,11 +458,16 @@ Request:
 
 ```json
 {
+  "clientMessageId": "066fd745-b52c-4220-a496-7851cbdf5043",
   "content": "Hello from REST"
 }
 ```
 
-Response `201`:
+`clientMessageId` генерируется клиентом и обеспечивает идемпотентность для одного
+отправителя. Первый запрос возвращает `201`; повтор с тем же `clientMessageId`
+возвращает то же сообщение с `200` и не создаёт новое realtime-событие.
+
+Response `200` или `201`:
 
 ```json
 {
@@ -495,8 +500,21 @@ conversation, чтобы отправлять сообщения в него.
 {
   "type": "message.send",
   "conversationId": "uuid",
+  "clientMessageId": "066fd745-b52c-4220-a496-7851cbdf5043",
   "content": "Hello from WebSocket",
   "requestId": "optional-client-request-id"
+}
+```
+
+При повторной отправке уже сохранённого `clientMessageId` сервер не рассылает
+повторный `message.created`, а отвечает отправителю:
+
+```json
+{
+  "type": "message.ack",
+  "message": {},
+  "requestId": "optional-client-request-id",
+  "deduplicated": true
 }
 ```
 

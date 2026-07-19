@@ -685,7 +685,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"content\": \"{{messageContent}}\"\n}",
+              "raw": "{\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"content\": \"{{messageContent}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -697,7 +697,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["conversations", "{{conversationId}}", "messages"]
             },
-            "description": "Sends message through REST fallback path and saves messageId/cursor variables."
+            "description": "Sends a message and saves messageId/cursor variables. Send it twice without changing clientMessageId: the first response is 201, the retry is 200 with the same message id. Set a new UUID before sending another logical message."
           },
           "response": []
         },
@@ -787,7 +787,7 @@
                 }
               ]
             },
-            "description": "Use this URL for Postman WebSocket request: {{wsUrl}}/ws?accessToken={{accessToken}}\n\nClient message example:\n{\n  \"type\": \"message.send\",\n  \"conversationId\": \"{{conversationId}}\",\n  \"content\": \"Hello from WebSocket\",\n  \"requestId\": \"postman-request-1\"\n}\n\nServer events: message.created, message.deleted, participant.added, participant.left."
+            "description": "Use this URL for Postman WebSocket request: {{wsUrl}}/ws?accessToken={{accessToken}}\n\nClient message example:\n{\n  \"type\": \"message.send\",\n  \"conversationId\": \"{{conversationId}}\",\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"content\": \"Hello from WebSocket\",\n  \"requestId\": \"postman-request-1\"\n}\n\nA retry with the same clientMessageId receives message.ack instead of broadcasting another message.created.\n\nServer events: message.created, message.ack, message.deleted, participant.added, participant.left."
           },
           "response": []
         }

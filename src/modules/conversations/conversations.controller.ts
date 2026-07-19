@@ -70,13 +70,13 @@ export const markConversationRead: RequestHandler = async (request, response) =>
 
 export const sendMessage: RequestHandler = async (request, response) => {
   const {id} = request.params as ConversationIdParams;
-  const message = await conversationsService.sendMessage(
+  const result = await conversationsService.sendMessage(
     (request as AuthenticatedRequest).user.id,
     id,
     request.body as SendMessageInput,
   );
 
-  response.status(201).json({message});
+  response.status(result.created ? 201 : 200).json({message: result.message});
 };
 
 export const deleteMessage: RequestHandler = async (request, response) => {

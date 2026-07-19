@@ -22,6 +22,7 @@ export type PublicConversation = {
 
 export type PublicMessage = {
   id: string;
+  clientMessageId: string;
   conversationId: string;
   senderId: string;
   sender: ConversationUser;
