@@ -34,9 +34,19 @@ const DIRECT_CONVERSATION_PARTICIPANTS_LOCKED = new AppError(
   'DIRECT_CONVERSATION_PARTICIPANTS_LOCKED',
   'Direct conversations cannot have additional participants',
 );
+const CLIENT_MESSAGE_ID_CONFLICT = new AppError(
+  409,
+  'CLIENT_MESSAGE_ID_CONFLICT',
+  'clientMessageId is already used in another conversation',
+);
 
 export type SendMessageOptions = {
   requestId?: string;
+};
+
+export type SendMessageResult = {
+  message: PublicMessage;
+  created: boolean;
 };
 
 export interface ConversationsService {
@@ -64,7 +74,7 @@ export interface ConversationsService {
     conversationId: string,
     input: SendMessageInput,
     options?: SendMessageOptions,
-  ): Promise<PublicMessage>;
+  ): Promise<SendMessageResult>;
   deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void>;
 }
 
@@ -213,18 +223,32 @@ export class DefaultConversationsService implements ConversationsService {
     conversationId: string,
     input: SendMessageInput,
     options: SendMessageOptions = {},
-  ): Promise<PublicMessage> {
+  ): Promise<SendMessageResult> {
     const conversation = await this.ensureParticipant(userId, conversationId);
 
-    const message = await this.repository.createMessage(conversationId, userId, input.content);
+    const {message, created} = await this.repository.createMessage(
+      conversationId,
+      userId,
+      input.clientMessageId,
+      input.content,
+    );
 
-    try {
-      this.messagePublisher.publishMessageCreated(conversation, message, options.requestId);
-    } catch (error) {
-      logger.warn({err: error, conversationId, messageId: message.id}, 'Failed to publish message');
+    if (message.conversationId !== conversationId) {
+      throw CLIENT_MESSAGE_ID_CONFLICT;
     }
 
-    return message;
+    if (created) {
+      try {
+        this.messagePublisher.publishMessageCreated(conversation, message, options.requestId);
+      } catch (error) {
+        logger.warn(
+          {err: error, conversationId, messageId: message.id},
+          'Failed to publish message',
+        );
+      }
+    }
+
+    return {message, created};
   }
 
   async deleteOwnMessage(userId: string, conversationId: string, messageId: string): Promise<void> {

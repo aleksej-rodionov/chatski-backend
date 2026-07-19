@@ -31,6 +31,7 @@ const conversation: PublicConversation = {
 
 const message: PublicMessage = {
   id: 'f847f4fa-38f6-44e0-b53a-e494109a2070',
+  clientMessageId: '066fd745-b52c-4220-a496-7851cbdf5043',
   conversationId: conversation.id,
   senderId: sender.id,
   sender,

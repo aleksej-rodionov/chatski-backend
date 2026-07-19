@@ -53,6 +53,7 @@ const concurrentlyAddedParticipant = {
 const messages: PublicMessage[] = [
   {
     id: 'f847f4fa-38f6-44e0-b53a-e494109a2070',
+    clientMessageId: '066fd745-b52c-4220-a496-7851cbdf5043',
     conversationId: conversation.id,
     senderId: creator.id,
     sender: creator,
@@ -63,6 +64,7 @@ const messages: PublicMessage[] = [
   },
   {
     id: 'd1380c4f-b764-45de-a8f2-c9efe760cc68',
+    clientMessageId: 'f1cfa55f-5711-4c5b-9559-0bfaae36eb46',
     conversationId: conversation.id,
     senderId: participant.id,
     sender: participant,
@@ -91,7 +93,7 @@ function createDependencies() {
     findParticipantConversationById: vi.fn().mockResolvedValue(conversation),
     markConversationRead: vi.fn().mockResolvedValue(true),
     findMessagesByConversationId: vi.fn().mockResolvedValue(messages),
-    createMessage: vi.fn().mockResolvedValue(messages[0]),
+    createMessage: vi.fn().mockResolvedValue({message: messages[0], created: true}),
     softDeleteOwnMessage: vi
       .fn()
       .mockResolvedValue({...messages[0], content: '', deletedAt: new Date()}),
@@ -511,6 +513,7 @@ describe('ConversationsService', () => {
     const dependencies = createDependencies();
 
     const result = await dependencies.service.sendMessage(creator.id, conversation.id, {
+      clientMessageId: messages[0].clientMessageId,
       content: 'Hello from sender',
     });
 
@@ -521,6 +524,7 @@ describe('ConversationsService', () => {
     expect(dependencies.repository.createMessage).toHaveBeenCalledWith(
       conversation.id,
       creator.id,
+      messages[0].clientMessageId,
       'Hello from sender',
     );
     expect(dependencies.messagePublisher.publishMessageCreated).toHaveBeenCalledWith(
@@ -528,8 +532,8 @@ describe('ConversationsService', () => {
       messages[0],
       undefined,
     );
-    expect(result).toEqual(messages[0]);
-    expect(result.sender).not.toHaveProperty('email');
+    expect(result).toEqual({message: messages[0], created: true});
+    expect(result.message.sender).not.toHaveProperty('email');
   });
 
   it('passes realtime request ids when publishing created messages', async () => {
@@ -538,7 +542,7 @@ describe('ConversationsService', () => {
     await dependencies.service.sendMessage(
       creator.id,
       conversation.id,
-      {content: 'Hello from sender'},
+      {clientMessageId: messages[0].clientMessageId, content: 'Hello from sender'},
       {requestId: 'client-request-1'},
     );
 
@@ -549,12 +553,46 @@ describe('ConversationsService', () => {
     );
   });
 
+  it('returns an existing message without publishing it again', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.createMessage).mockResolvedValue({
+      message: messages[0],
+      created: false,
+    });
+
+    const result = await dependencies.service.sendMessage(creator.id, conversation.id, {
+      clientMessageId: messages[0].clientMessageId,
+      content: 'Retried content is ignored',
+    });
+
+    expect(result).toEqual({message: messages[0], created: false});
+    expect(dependencies.messagePublisher.publishMessageCreated).not.toHaveBeenCalled();
+  });
+
+  it('rejects reusing a client message id in another conversation', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.createMessage).mockResolvedValue({
+      message: messages[0],
+      created: false,
+    });
+
+    await expect(
+      dependencies.service.sendMessage(creator.id, directConversation.id, {
+        clientMessageId: messages[0].clientMessageId,
+        content: 'Wrong conversation',
+      }),
+    ).rejects.toMatchObject({statusCode: 409, code: 'CLIENT_MESSAGE_ID_CONFLICT'});
+
+    expect(dependencies.messagePublisher.publishMessageCreated).not.toHaveBeenCalled();
+  });
+
   it('rejects sending messages to conversations the current user cannot access', async () => {
     const dependencies = createDependencies();
     vi.mocked(dependencies.repository.findParticipantConversationById).mockResolvedValue(null);
 
     await expect(
       dependencies.service.sendMessage(creator.id, conversation.id, {
+        clientMessageId: messages[0].clientMessageId,
         content: 'Hello from sender',
       }),
     ).rejects.toMatchObject({statusCode: 404, code: 'NOT_FOUND'});

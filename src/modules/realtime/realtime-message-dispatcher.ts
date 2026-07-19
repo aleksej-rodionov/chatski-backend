@@ -34,14 +34,26 @@ export class RealtimeMessageDispatcher {
 
     try {
       const options = parsed.data.requestId ? {requestId: parsed.data.requestId} : undefined;
-      await this.conversations.sendMessage(
+      const result = await this.conversations.sendMessage(
         user.id,
         parsed.data.conversationId,
         {
+          clientMessageId: parsed.data.clientMessageId,
           content: parsed.data.content,
         },
         options,
       );
+
+      if (!result.created) {
+        connection.send(
+          JSON.stringify({
+            type: 'message.ack',
+            message: result.message,
+            requestId: parsed.data.requestId,
+            deduplicated: true,
+          }),
+        );
+      }
     } catch (error) {
       this.sendError(
         connection,
