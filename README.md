@@ -43,6 +43,17 @@ curl http://localhost:3000/health
 
 Порт можно изменить переменной окружения `PORT`.
 
+## Ссылки аутентификации
+
+В development `PASSWORD_RESET_URL=chatskimobile:///reset-password` формирует mobile
+deep link `chatskimobile:///reset-password?token=...`. `CLIENT_URL` остаётся базовым
+URL для подтверждения email.
+
+В production `PASSWORD_RESET_URL` обязан быть HTTPS URL, настроенным как iOS Universal
+Link и Android App Link, например `https://app.example.com/reset-password`. Этот URL
+должен служить web fallback, если приложение не установлено. Запуск production с
+custom scheme или HTTP URL завершается ошибкой валидации конфигурации.
+
 ## API
 
 Документация по REST и WebSocket API находится в [API.md](./API.md).

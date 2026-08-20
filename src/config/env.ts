@@ -22,6 +22,7 @@ const envSchema = z
     EMAIL_VERIFICATION_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(24),
     PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(60),
     CLIENT_URL: z.url().default('http://localhost:3000'),
+    PASSWORD_RESET_URL: z.url().default('chatskimobile:///reset-password'),
     EMAIL_PROVIDER: z.enum(['local', 'mailgun']).default('local'),
     MAILGUN_API_KEY: z.string().min(1).optional(),
     MAILGUN_DOMAIN: z
@@ -34,6 +35,15 @@ const envSchema = z
     MAILGUN_BASE_URL: z.url().optional(),
   })
   .superRefine((value, context) => {
+    const passwordResetProtocol = new URL(value.PASSWORD_RESET_URL).protocol;
+    if (value.NODE_ENV === 'production' && passwordResetProtocol !== 'https:') {
+      context.addIssue({
+        code: 'custom',
+        path: ['PASSWORD_RESET_URL'],
+        message: 'PASSWORD_RESET_URL must use https:// in production for Universal Links/App Links',
+      });
+    }
+
     if (value.EMAIL_PROVIDER !== 'mailgun') {
       return;
     }

@@ -45,8 +45,8 @@ function isUniqueConstraintError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 }
 
-function actionUrl(path: string, token: string): string {
-  const url = new URL(path, env.CLIENT_URL);
+function actionUrl(base: string, token: string): string {
+  const url = new URL(base);
   url.searchParams.set('token', token);
   return url.toString();
 }
@@ -160,7 +160,7 @@ export class AuthService {
       tokenHash: token.hash,
       expiresAt: token.expiresAt,
     });
-    await this.emails.sendPasswordReset(user, actionUrl('/reset-password', token.value));
+    await this.emails.sendPasswordReset(user, actionUrl(env.PASSWORD_RESET_URL, token.value));
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
@@ -183,7 +183,10 @@ export class AuthService {
   }
 
   private sendVerificationEmail(user: AuthUser, token: string): Promise<void> {
-    return this.emails.sendEmailVerification(user, actionUrl('/verify-email', token));
+    return this.emails.sendEmailVerification(
+      user,
+      actionUrl(new URL('/verify-email', env.CLIENT_URL).toString(), token),
+    );
   }
 
   private async trySendVerificationEmail(user: AuthUser, token: string): Promise<void> {

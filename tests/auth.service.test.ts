@@ -1,5 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {env} from '../src/config/env.js';
 import {logger} from '../src/shared/logger/logger.js';
 import type {EmailService} from '../src/shared/email/email.service.js';
 import type {
@@ -203,6 +204,8 @@ describe('AuthService', () => {
 
   it('creates and emails a password-reset token', async () => {
     const dependencies = createDependencies();
+    const expectedUrl = new URL(env.PASSWORD_RESET_URL);
+    expectedUrl.searchParams.set('token', actionToken.value);
 
     await dependencies.service.forgotPassword(user.email);
 
@@ -213,7 +216,7 @@ describe('AuthService', () => {
     });
     expect(dependencies.emails.sendPasswordReset).toHaveBeenCalledWith(
       expect.objectContaining({email: user.email}),
-      expect.stringContaining(`token=${actionToken.value}`),
+      expectedUrl.toString(),
     );
   });
 
