@@ -775,19 +775,19 @@
               "type": "noauth"
             },
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
-              "raw": "{{wsUrl}}/ws?accessToken={{accessToken}}",
+              "raw": "{{wsUrl}}/ws",
               "host": ["{{wsUrl}}"],
-              "path": ["ws"],
-              "query": [
-                {
-                  "key": "accessToken",
-                  "value": "{{accessToken}}"
-                }
-              ]
+              "path": ["ws"]
             },
-            "description": "Use this URL for Postman WebSocket request: {{wsUrl}}/ws?accessToken={{accessToken}}\n\nClient message example:\n{\n  \"type\": \"message.send\",\n  \"conversationId\": \"{{conversationId}}\",\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"content\": \"Hello from WebSocket\",\n  \"requestId\": \"postman-request-1\"\n}\n\nA retry with the same clientMessageId receives message.ack instead of broadcasting another message.created.\n\nServer events: message.created, message.ack, message.deleted, participant.added, participant.left."
+            "description": "Use this URL for Postman WebSocket request: {{wsUrl}}/ws\n\nAdd header Authorization: Bearer {{accessToken}}. Tokens in the query string are rejected. The server closes the connection with code 4001 when the access token expires; refresh it and reconnect.\n\nClient message example:\n{\n  \"type\": \"message.send\",\n  \"conversationId\": \"{{conversationId}}\",\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"content\": \"Hello from WebSocket\",\n  \"requestId\": \"postman-request-1\"\n}\n\nA retry with the same clientMessageId receives message.ack instead of broadcasting another message.created.\n\nServer events: message.created, message.ack, message.deleted, participant.added, participant.left."
           },
           "response": []
         }

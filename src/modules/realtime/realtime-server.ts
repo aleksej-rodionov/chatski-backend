@@ -8,6 +8,7 @@ import type {PublicUser} from '../auth/auth.types.js';
 import {tokenService, type TokenService} from '../auth/token.service.js';
 import {usersService, type UsersService} from '../users/users.service.js';
 import {logger} from '../../shared/logger/logger.js';
+import {scheduleAt} from '../../shared/timers/schedule-at.js';
 import {
   REALTIME_UNAUTHORIZED_CLOSE_CODE,
   realtimeConnectionRegistry,
@@ -20,8 +21,6 @@ import {
 
 const WEBSOCKET_PATH = '/ws';
 const REALTIME_MAX_PAYLOAD_BYTES = 16 * 1024;
-// setTimeout fires immediately for delays above 2^31 - 1 milliseconds.
-const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export type RealtimeServer = {
   close(): Promise<void>;
@@ -134,12 +133,9 @@ export function attachRealtimeServer(
 
     webSocketServer.handleUpgrade(request, socket, head, webSocket => {
       const removeConnection = dependencies.registry.add(user.id, webSocket);
-      const expiryTimer = setTimeout(
-        () => {
-          webSocket.close(REALTIME_UNAUTHORIZED_CLOSE_CODE, 'Access token expired');
-        },
-        Math.min(Math.max(accessTokenExpiresAt.getTime() - Date.now(), 0), MAX_TIMER_DELAY_MS),
-      );
+      const cancelExpiry = scheduleAt(accessTokenExpiresAt, () => {
+        webSocket.close(REALTIME_UNAUTHORIZED_CLOSE_CODE, 'Access token expired');
+      });
 
       webSocket.on('message', message => {
         void dependencies.dispatcher.handle(user, webSocket, message.toString()).catch(error => {
@@ -147,7 +143,7 @@ export function attachRealtimeServer(
         });
       });
       webSocket.on('close', () => {
-        clearTimeout(expiryTimer);
+        cancelExpiry();
         removeConnection();
       });
       webSocket.on('error', error => {
