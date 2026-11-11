@@ -45,6 +45,7 @@ function createConnection() {
   return {
     readyState: 1,
     send: vi.fn(),
+    close: vi.fn(),
   };
 }
 

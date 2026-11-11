@@ -6,11 +6,12 @@ export type ActionTokenPurpose = 'EMAIL_VERIFICATION' | 'PASSWORD_RESET';
 type NewUser = Pick<AuthUser, 'id' | 'email' | 'username' | 'passwordHash'>;
 type NewRefreshToken = {tokenHash: string; expiresAt: Date};
 type NewActionToken = NewRefreshToken & {purpose: ActionTokenPurpose};
+type IssuedRefreshToken = NewRefreshToken & {tokenVersion: number};
 
 export interface AuthRepository {
   createUserWithActionToken(user: NewUser, token: NewActionToken): Promise<AuthUser>;
   findUserByEmail(email: string): Promise<AuthUser | null>;
-  saveRefreshToken(userId: string, token: NewRefreshToken): Promise<void>;
+  saveRefreshToken(userId: string, token: IssuedRefreshToken): Promise<void>;
   rotateRefreshToken(
     currentHash: string,
     replacement: NewRefreshToken,
@@ -20,7 +21,8 @@ export interface AuthRepository {
   replaceActionToken(userId: string, token: NewActionToken): Promise<void>;
   verifyEmail(tokenHash: string, now: Date): Promise<boolean>;
   hasValidPasswordResetToken(tokenHash: string, now: Date): Promise<boolean>;
-  resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
+  /** Returns the id of the user whose password was reset, or null for an unusable token. */
+  resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<string | null>;
 }
 
 export const authRepository: AuthRepository = {
@@ -44,7 +46,14 @@ export const authRepository: AuthRepository = {
         include: {user: true},
       });
 
-      if (!current || !current.user.emailVerified || current.expiresAt <= now) {
+      // A token issued before the user's last password reset must not mint new sessions, even if
+      // it was inserted concurrently with the reset and escaped its refresh-token cleanup.
+      if (
+        !current ||
+        !current.user.emailVerified ||
+        current.expiresAt <= now ||
+        current.tokenVersion !== current.user.tokenVersion
+      ) {
         return null;
       }
 
@@ -56,7 +65,9 @@ export const authRepository: AuthRepository = {
         return null;
       }
 
-      await transaction.refreshToken.create({data: {...replacement, userId: current.userId}});
+      await transaction.refreshToken.create({
+        data: {...replacement, tokenVersion: current.tokenVersion, userId: current.userId},
+      });
       return current.user;
     }),
 
@@ -100,16 +111,19 @@ export const authRepository: AuthRepository = {
       const token = await transaction.actionToken.findUnique({where: {tokenHash}});
 
       if (!token || token.purpose !== 'PASSWORD_RESET' || token.expiresAt <= now) {
-        return false;
+        return null;
       }
 
       const deleted = await transaction.actionToken.deleteMany({where: {id: token.id}});
       if (deleted.count !== 1) {
-        return false;
+        return null;
       }
 
-      await transaction.user.update({where: {id: token.userId}, data: {passwordHash}});
+      await transaction.user.update({
+        where: {id: token.userId},
+        data: {passwordHash, tokenVersion: {increment: 1}},
+      });
       await transaction.refreshToken.deleteMany({where: {userId: token.userId}});
-      return true;
+      return token.userId;
     }),
 };

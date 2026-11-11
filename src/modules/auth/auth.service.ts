@@ -5,6 +5,11 @@ import type {EmailService} from '../../shared/email/email.service.js';
 import {emailService} from '../../shared/email/index.js';
 import {AppError} from '../../shared/errors/app-error.js';
 import {logger} from '../../shared/logger/logger.js';
+import {
+  REALTIME_UNAUTHORIZED_CLOSE_CODE,
+  realtimeConnectionRegistry,
+  type RealtimeSessionTerminator,
+} from '../realtime/realtime-connection-registry.js';
 import {actionTokenService, type ActionTokenService} from './action-token.service.js';
 import {authRepository, type AuthRepository} from './auth.repository.js';
 import type {LoginInput, RegisterInput} from './auth.schemas.js';
@@ -37,8 +42,16 @@ const INVALID_PASSWORD_RESET_TOKEN = new AppError(
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
-function toPublicUser({passwordHash: _passwordHash, ...user}: AuthUser): PublicUser {
-  return user;
+// Pick fields explicitly so internal user columns never leak into API responses.
+function toPublicUser({
+  id,
+  email,
+  username,
+  emailVerified,
+  createdAt,
+  updatedAt,
+}: AuthUser): PublicUser {
+  return {id, email, username, emailVerified, createdAt, updatedAt};
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -58,6 +71,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly actionTokens: ActionTokenService,
     private readonly emails: EmailService,
+    private readonly realtimeSessions: RealtimeSessionTerminator = realtimeConnectionRegistry,
   ) {}
 
   async register(input: RegisterInput): Promise<RegistrationResponse> {
@@ -68,6 +82,7 @@ export class AuthService {
       username: input.username,
       passwordHash,
       emailVerified: false,
+      tokenVersion: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -103,6 +118,7 @@ export class AuthService {
     await this.repository.saveRefreshToken(user.id, {
       tokenHash: refreshToken.hash,
       expiresAt: refreshToken.expiresAt,
+      tokenVersion: user.tokenVersion,
     });
     return this.response(user, refreshToken.value);
   }
@@ -172,9 +188,22 @@ export class AuthService {
     }
 
     const passwordHash = await this.passwords.hash(newPassword);
-    const reset = await this.repository.resetPassword(tokenHash, passwordHash, new Date());
-    if (!reset) {
+    const userId = await this.repository.resetPassword(tokenHash, passwordHash, new Date());
+    if (!userId) {
       throw INVALID_PASSWORD_RESET_TOKEN;
+    }
+
+    try {
+      this.realtimeSessions.closeUserConnections(
+        userId,
+        REALTIME_UNAUTHORIZED_CLOSE_CODE,
+        'Password was reset',
+      );
+    } catch (error) {
+      logger.warn(
+        {err: error, userId},
+        'Failed to close realtime connections after password reset',
+      );
     }
   }
 

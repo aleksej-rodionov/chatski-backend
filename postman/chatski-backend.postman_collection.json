@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b8f5fd68-d0dc-4f22-a9c4-72f7f4154546",
     "name": "chatski-backend",
-    "description": "Postman collection for Chatski Backend manual QA.\n\nHow to use:\n1. Import this collection and `chatski-backend local` environment.\n2. Start the backend locally.\n3. Register and verify the main user.\n4. Register and verify the target user; search excludes the current user, so conversations need a second account.\n5. Run auth/login for the main user; it saves `accessToken` and `refreshToken` automatically.\n6. Protected requests inherit `Bearer {{accessToken}}` from the collection.\n\nUseful variables: `targetUserId`, `conversationId`, `messageId`, `beforeCreatedAt`, `beforeId`, `limit`, `messageContent`.\n\nWebSocket URL: `{{wsUrl}}/ws?accessToken={{accessToken}}`.",
+    "description": "Postman collection for Chatski Backend manual QA.\n\nHow to use:\n1. Import this collection and `chatski-backend local` environment.\n2. Start the backend locally.\n3. Register and verify the main user.\n4. Register and verify the target user; search excludes the current user, so conversations need a second account.\n5. Run auth/login for the main user; it saves `accessToken` and `refreshToken` automatically.\n6. Protected requests inherit `Bearer {{accessToken}}` from the collection.\n\nUseful variables: `targetUserId`, `conversationId`, `messageId`, `beforeCreatedAt`, `beforeId`, `limit`, `messageContent`.\n\nWebSocket URL: `{{wsUrl}}/ws` with header `Authorization: Bearer {{accessToken}}`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "codex"
   },
@@ -775,19 +775,19 @@
               "type": "noauth"
             },
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
-              "raw": "{{wsUrl}}/ws?accessToken={{accessToken}}",
+              "raw": "{{wsUrl}}/ws",
               "host": ["{{wsUrl}}"],
-              "path": ["ws"],
-              "query": [
-                {
-                  "key": "accessToken",
-                  "value": "{{accessToken}}"
-                }
-              ]
+              "path": ["ws"]
             },
-            "description": "Use this URL for Postman WebSocket request: {{wsUrl}}/ws?accessToken={{accessToken}}\n\nClient message example:\n{\n  \"type\": \"message.send\",\n  \"conversationId\": \"{{conversationId}}\",\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"content\": \"Hello from WebSocket\",\n  \"requestId\": \"postman-request-1\"\n}\n\nA retry with the same clientMessageId receives message.ack instead of broadcasting another message.created.\n\nServer events: message.created, message.ack, message.deleted, participant.added, participant.left."
+            "description": "Use this URL for Postman WebSocket request: {{wsUrl}}/ws\n\nAdd header Authorization: Bearer {{accessToken}}. Tokens in the query string are rejected. The server closes the connection with code 4001 when the access token expires; refresh it and reconnect.\n\nClient message example:\n{\n  \"type\": \"message.send\",\n  \"conversationId\": \"{{conversationId}}\",\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"content\": \"Hello from WebSocket\",\n  \"requestId\": \"postman-request-1\"\n}\n\nA retry with the same clientMessageId receives message.ack instead of broadcasting another message.created.\n\nServer events: message.created, message.ack, message.deleted, participant.added, participant.left."
           },
           "response": []
         }

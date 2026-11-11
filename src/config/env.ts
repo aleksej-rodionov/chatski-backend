@@ -2,6 +2,9 @@ import 'dotenv/config';
 
 import {z} from 'zod';
 
+// Secrets published in .env.example must never sign production tokens.
+const EXAMPLE_JWT_ACCESS_SECRETS = new Set(['local-development-secret-change-me']);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,6 +22,10 @@ const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
     AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
     AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(20),
+    MESSAGE_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+    MESSAGE_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(60),
+    CONVERSATION_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(600),
+    CONVERSATION_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(30),
     EMAIL_VERIFICATION_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(24),
     PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(60),
     CLIENT_URL: z.url().default('http://localhost:3000'),
@@ -35,6 +42,17 @@ const envSchema = z
     MAILGUN_BASE_URL: z.url().optional(),
   })
   .superRefine((value, context) => {
+    if (
+      value.NODE_ENV === 'production' &&
+      EXAMPLE_JWT_ACCESS_SECRETS.has(value.JWT_ACCESS_SECRET)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['JWT_ACCESS_SECRET'],
+        message: 'JWT_ACCESS_SECRET must not use the example value in production',
+      });
+    }
+
     const passwordResetProtocol = new URL(value.PASSWORD_RESET_URL).protocol;
     if (value.NODE_ENV === 'production' && passwordResetProtocol !== 'https:') {
       context.addIssue({
@@ -59,17 +77,21 @@ const envSchema = z
     }
   });
 
-const parsedEnv = envSchema.safeParse(process.env);
+export function parseEnv(source: NodeJS.ProcessEnv) {
+  const parsedEnv = envSchema.safeParse(source);
 
-if (!parsedEnv.success) {
-  const details = parsedEnv.error.issues
-    .map(issue => `${issue.path.join('.') || 'environment'}: ${issue.message}`)
-    .join('\n');
+  if (!parsedEnv.success) {
+    const details = parsedEnv.error.issues
+      .map(issue => `${issue.path.join('.') || 'environment'}: ${issue.message}`)
+      .join('\n');
 
-  throw new Error(`Invalid environment configuration:\n${details}`);
+    throw new Error(`Invalid environment configuration:\n${details}`);
+  }
+
+  return {
+    ...parsedEnv.data,
+    LOG_LEVEL: parsedEnv.data.LOG_LEVEL ?? (parsedEnv.data.NODE_ENV === 'test' ? 'silent' : 'info'),
+  };
 }
 
-export const env = {
-  ...parsedEnv.data,
-  LOG_LEVEL: parsedEnv.data.LOG_LEVEL ?? (parsedEnv.data.NODE_ENV === 'test' ? 'silent' : 'info'),
-};
+export const env = parseEnv(process.env);

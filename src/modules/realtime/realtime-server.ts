@@ -8,7 +8,9 @@ import type {PublicUser} from '../auth/auth.types.js';
 import {tokenService, type TokenService} from '../auth/token.service.js';
 import {usersService, type UsersService} from '../users/users.service.js';
 import {logger} from '../../shared/logger/logger.js';
+import {scheduleAt} from '../../shared/timers/schedule-at.js';
 import {
+  REALTIME_UNAUTHORIZED_CLOSE_CODE,
   realtimeConnectionRegistry,
   type RealtimeConnectionRegistry,
 } from './realtime-connection-registry.js';
@@ -55,16 +57,6 @@ function parseRequestUrl(request: IncomingMessage): URL | null {
 }
 
 function extractAccessToken(request: IncomingMessage): string | null {
-  const url = parseRequestUrl(request);
-  if (!url) {
-    return null;
-  }
-
-  const queryToken = url.searchParams.get('accessToken');
-  if (queryToken) {
-    return queryToken;
-  }
-
   const [scheme, token, extra] = request.headers.authorization?.trim().split(/\s+/) ?? [];
   if (scheme?.toLowerCase() !== 'bearer' || !token || extra) {
     return null;
@@ -73,11 +65,16 @@ function extractAccessToken(request: IncomingMessage): string | null {
   return token;
 }
 
+type RealtimeSession = {
+  user: PublicUser;
+  accessTokenExpiresAt: Date;
+};
+
 async function authenticate(
   request: IncomingMessage,
   tokens: TokenService,
   users: UsersService,
-): Promise<PublicUser | null> {
+): Promise<RealtimeSession | null> {
   const accessToken = extractAccessToken(request);
   if (!accessToken) {
     return null;
@@ -88,7 +85,8 @@ async function authenticate(
     return null;
   }
 
-  return users.findCurrentUser(payload.userId);
+  const user = await users.findCurrentUser(payload.userId, payload.tokenVersion);
+  return user ? {user, accessTokenExpiresAt: payload.expiresAt} : null;
 }
 
 export function attachRealtimeServer(
@@ -117,29 +115,37 @@ export function attachRealtimeServer(
       return;
     }
 
-    let user: PublicUser | null;
+    let session: RealtimeSession | null;
     try {
-      user = await authenticate(request, dependencies.tokens, dependencies.users);
+      session = await authenticate(request, dependencies.tokens, dependencies.users);
     } catch (error) {
       logger.error({err: error}, 'Failed to authenticate realtime connection');
       unauthorized(socket);
       return;
     }
 
-    if (!user) {
+    if (!session) {
       unauthorized(socket);
       return;
     }
 
+    const {user, accessTokenExpiresAt} = session;
+
     webSocketServer.handleUpgrade(request, socket, head, webSocket => {
       const removeConnection = dependencies.registry.add(user.id, webSocket);
+      const cancelExpiry = scheduleAt(accessTokenExpiresAt, () => {
+        webSocket.close(REALTIME_UNAUTHORIZED_CLOSE_CODE, 'Access token expired');
+      });
 
       webSocket.on('message', message => {
         void dependencies.dispatcher.handle(user, webSocket, message.toString()).catch(error => {
           logger.error({err: error, userId: user.id}, 'Failed to handle realtime message');
         });
       });
-      webSocket.on('close', removeConnection);
+      webSocket.on('close', () => {
+        cancelExpiry();
+        removeConnection();
+      });
       webSocket.on('error', error => {
         logger.warn({err: error, userId: user.id}, 'Realtime connection error');
       });

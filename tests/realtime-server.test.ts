@@ -14,6 +14,8 @@ import {
 } from '../src/modules/realtime/realtime-server.js';
 import type {RealtimeMessageDispatcher} from '../src/modules/realtime/realtime-message-dispatcher.js';
 
+const tokenVersion = 2;
+
 const user: PublicUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
   email: 'user@example.com',
@@ -30,6 +32,16 @@ function waitForOpen(socket: WebSocket): Promise<void> {
   });
 }
 
+function waitForCloseEvent(socket: WebSocket): Promise<{code: number; reason: string}> {
+  return new Promise(resolve => {
+    socket.once('close', (code, reason) => resolve({code, reason: reason.toString()}));
+  });
+}
+
+function connect(baseUrl: string, token = 'valid-token'): WebSocket {
+  return new WebSocket(`${baseUrl}/ws`, {headers: {Authorization: `Bearer ${token}`}});
+}
+
 function waitForClose(socket: WebSocket): Promise<void> {
   return new Promise(resolve => {
     if (socket.readyState === WebSocket.CLOSED) {
@@ -42,18 +54,22 @@ function waitForClose(socket: WebSocket): Promise<void> {
   });
 }
 
-function createDependencies() {
+function createDependencies({tokenTtlMs = 15 * 60 * 1000} = {}) {
   const tokens: TokenService = {
     createAccessToken: vi.fn(),
-    verifyAccessToken: vi
-      .fn()
-      .mockImplementation((token: string) =>
-        Promise.resolve(
-          token === 'valid-token'
-            ? {userId: user.id, email: user.email, username: user.username}
-            : null,
-        ),
+    verifyAccessToken: vi.fn().mockImplementation((token: string) =>
+      Promise.resolve(
+        token === 'valid-token'
+          ? {
+              userId: user.id,
+              email: user.email,
+              username: user.username,
+              tokenVersion,
+              expiresAt: new Date(Date.now() + tokenTtlMs),
+            }
+          : null,
       ),
+    ),
     createRefreshToken: vi.fn(),
     hashRefreshToken: vi.fn(),
   };
@@ -94,7 +110,7 @@ describe('attachRealtimeServer', () => {
   it('accepts valid access tokens and dispatches incoming messages', async () => {
     const dependencies = createDependencies();
     realtimeServer = attachRealtimeServer(server, dependencies);
-    const socket = new WebSocket(`${baseUrl}/ws?accessToken=valid-token`);
+    const socket = connect(baseUrl);
 
     await waitForOpen(socket);
     socket.send(JSON.stringify({type: 'message.send'}));
@@ -115,12 +131,68 @@ describe('attachRealtimeServer', () => {
   it('rejects missing or invalid tokens', async () => {
     const dependencies = createDependencies();
     realtimeServer = attachRealtimeServer(server, dependencies);
-    const socket = new WebSocket(`${baseUrl}/ws?accessToken=invalid-token`);
+    const socket = connect(baseUrl, 'invalid-token');
 
     await waitForClose(socket);
 
     expect(dependencies.registry.count()).toBe(0);
     expect(dependencies.dispatcher.handle).not.toHaveBeenCalled();
+  });
+
+  it('rejects tokens revoked by a password reset', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.users.findCurrentUser).mockResolvedValue(null);
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = connect(baseUrl);
+
+    await waitForClose(socket);
+
+    expect(dependencies.users.findCurrentUser).toHaveBeenCalledWith(user.id, tokenVersion);
+    expect(dependencies.registry.count()).toBe(0);
+  });
+
+  it('ignores access tokens passed in the query string', async () => {
+    const dependencies = createDependencies();
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = new WebSocket(`${baseUrl}/ws?accessToken=valid-token`);
+
+    await waitForClose(socket);
+
+    expect(dependencies.tokens.verifyAccessToken).not.toHaveBeenCalled();
+    expect(dependencies.registry.count()).toBe(0);
+  });
+
+  it('closes the connection with 4001 when the access token expires', async () => {
+    const dependencies = createDependencies({tokenTtlMs: 200});
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = connect(baseUrl);
+
+    await waitForOpen(socket);
+    const closeEvent = await waitForCloseEvent(socket);
+
+    expect(closeEvent).toEqual({code: 4001, reason: 'Access token expired'});
+    await vi.waitFor(() => {
+      expect(dependencies.registry.count(user.id)).toBe(0);
+    });
+  });
+
+  it('closes every connection of a user on request', async () => {
+    const dependencies = createDependencies();
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const firstSocket = connect(baseUrl);
+    const secondSocket = connect(baseUrl);
+
+    await Promise.all([waitForOpen(firstSocket), waitForOpen(secondSocket)]);
+    const closeEvents = Promise.all([
+      waitForCloseEvent(firstSocket),
+      waitForCloseEvent(secondSocket),
+    ]);
+    dependencies.registry.closeUserConnections(user.id, 4001, 'Password was reset');
+
+    expect(await closeEvents).toEqual([
+      {code: 4001, reason: 'Password was reset'},
+      {code: 4001, reason: 'Password was reset'},
+    ]);
   });
 
   it('closes malformed upgrade requests with a controlled response', async () => {
@@ -144,7 +216,7 @@ describe('attachRealtimeServer', () => {
   it('removes disconnected sockets and allows reconnecting', async () => {
     const dependencies = createDependencies();
     realtimeServer = attachRealtimeServer(server, dependencies);
-    const firstSocket = new WebSocket(`${baseUrl}/ws?accessToken=valid-token`);
+    const firstSocket = connect(baseUrl);
 
     await waitForOpen(firstSocket);
     expect(dependencies.registry.count(user.id)).toBe(1);
@@ -155,9 +227,7 @@ describe('attachRealtimeServer', () => {
       expect(dependencies.registry.count(user.id)).toBe(0);
     });
 
-    const secondSocket = new WebSocket(`${baseUrl}/ws`, {
-      headers: {Authorization: 'Bearer valid-token'},
-    });
+    const secondSocket = connect(baseUrl);
     await waitForOpen(secondSocket);
     expect(dependencies.registry.count(user.id)).toBe(1);
 

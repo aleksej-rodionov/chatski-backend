@@ -6,7 +6,8 @@ import type {PublicSearchUser} from './users.types.js';
 export type UsersSearchType = 'email' | 'username';
 
 export interface UsersRepository {
-  findPublicUserById(id: string): Promise<PublicUser | null>;
+  /** Finds the user only if the access token carries their current token version. */
+  findPublicUserForToken(id: string, tokenVersion: number): Promise<PublicUser | null>;
   updateUsername(id: string, username: string): Promise<PublicUser>;
   searchPublicUsers(input: {
     currentUserId: string;
@@ -35,7 +36,8 @@ export function escapeLikePattern(value: string): string {
 }
 
 export const usersRepository: UsersRepository = {
-  findPublicUserById: id => prisma.user.findUnique({where: {id}, select: publicUserSelect}),
+  findPublicUserForToken: (id, tokenVersion) =>
+    prisma.user.findFirst({where: {id, tokenVersion}, select: publicUserSelect}),
   updateUsername: (id, username) =>
     prisma.user.update({
       where: {id},

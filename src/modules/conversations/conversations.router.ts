@@ -1,5 +1,6 @@
 import {Router} from 'express';
 
+import {conversationRateLimiter, messageRateLimiter} from '../../shared/http/rate-limit.js';
 import {requireAuth} from '../../shared/http/require-auth.js';
 import {validateBody} from '../../shared/http/validate-body.js';
 import {validateParams} from '../../shared/http/validate-params.js';
@@ -30,10 +31,16 @@ export const conversationsRouter = Router();
 
 conversationsRouter.use(requireAuth);
 
-conversationsRouter.post('/', validateBody(createConversationSchema), createConversation);
+conversationsRouter.post(
+  '/',
+  conversationRateLimiter,
+  validateBody(createConversationSchema),
+  createConversation,
+);
 conversationsRouter.get('/', listMyConversations);
 conversationsRouter.post(
   '/direct',
+  conversationRateLimiter,
   validateBody(createDirectConversationSchema),
   createDirectConversation,
 );
@@ -57,6 +64,7 @@ conversationsRouter.get(
 conversationsRouter.post('/:id/read', validateParams(conversationIdSchema), markConversationRead);
 conversationsRouter.post(
   '/:id/messages',
+  messageRateLimiter,
   validateParams(conversationIdSchema),
   validateBody(sendMessageSchema),
   sendMessage,

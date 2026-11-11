@@ -13,6 +13,7 @@ import {AuthService} from '../src/modules/auth/auth.service.js';
 import type {PasswordService} from '../src/modules/auth/password.service.js';
 import type {RefreshTokenData, TokenService} from '../src/modules/auth/token.service.js';
 import type {AuthUser} from '../src/modules/auth/auth.types.js';
+import type {RealtimeSessionTerminator} from '../src/modules/realtime/realtime-connection-registry.js';
 
 const user: AuthUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
@@ -20,6 +21,7 @@ const user: AuthUser = {
   username: 'chatski_user',
   passwordHash: 'hashed-password',
   emailVerified: true,
+  tokenVersion: 1,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
@@ -46,7 +48,7 @@ function createDependencies() {
     replaceActionToken: vi.fn().mockResolvedValue(undefined),
     verifyEmail: vi.fn().mockResolvedValue(true),
     hasValidPasswordResetToken: vi.fn().mockResolvedValue(true),
-    resetPassword: vi.fn().mockResolvedValue(true),
+    resetPassword: vi.fn().mockResolvedValue(user.id),
   };
   const passwords: PasswordService = {
     hash: vi.fn().mockResolvedValue(user.passwordHash),
@@ -65,9 +67,19 @@ function createDependencies() {
     sendEmailVerification: vi.fn().mockResolvedValue(undefined),
     sendPasswordReset: vi.fn().mockResolvedValue(undefined),
   };
-  const service = new AuthService(repository, passwords, tokens, actionTokens, emails);
+  const realtimeSessions: RealtimeSessionTerminator = {
+    closeUserConnections: vi.fn(),
+  };
+  const service = new AuthService(
+    repository,
+    passwords,
+    tokens,
+    actionTokens,
+    emails,
+    realtimeSessions,
+  );
 
-  return {service, repository, passwords, tokens, actionTokens, emails};
+  return {service, repository, passwords, tokens, actionTokens, emails, realtimeSessions};
 }
 
 describe('AuthService', () => {
@@ -141,8 +153,26 @@ describe('AuthService', () => {
     expect(dependencies.repository.saveRefreshToken).toHaveBeenCalledWith(user.id, {
       tokenHash: refreshToken.hash,
       expiresAt: refreshToken.expiresAt,
+      tokenVersion: user.tokenVersion,
     });
     expect(result).toMatchObject({accessToken: 'access-token', refreshToken: refreshToken.value});
+  });
+
+  it('does not expose internal user columns in auth responses', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findUserByEmail).mockResolvedValue({
+      ...user,
+      tokenVersion: 2,
+    });
+
+    const result = await dependencies.service.login({
+      email: user.email,
+      password: 'secure-password',
+    });
+
+    expect(Object.keys(result.user).sort()).toEqual(
+      ['createdAt', 'email', 'emailVerified', 'id', 'updatedAt', 'username'].sort(),
+    );
   });
 
   it('rejects invalid login credentials', async () => {
@@ -235,6 +265,33 @@ describe('AuthService', () => {
       user.passwordHash,
       expect.any(Date),
     );
+    expect(dependencies.realtimeSessions.closeUserConnections).toHaveBeenCalledWith(
+      user.id,
+      4001,
+      'Password was reset',
+    );
+  });
+
+  it('keeps a successful password reset when closing realtime connections fails', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.realtimeSessions.closeUserConnections).mockImplementation(() => {
+      throw new Error('socket failure');
+    });
+
+    await expect(
+      dependencies.service.resetPassword('submitted-token', 'new-secure-password'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('does not close realtime connections when the reset token was already used', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.resetPassword).mockResolvedValue(null);
+
+    await expect(
+      dependencies.service.resetPassword('submitted-token', 'new-secure-password'),
+    ).rejects.toMatchObject({code: 'INVALID_PASSWORD_RESET_TOKEN'});
+
+    expect(dependencies.realtimeSessions.closeUserConnections).not.toHaveBeenCalled();
   });
 
   it('rejects invalid password-reset tokens before hashing the new password', async () => {
