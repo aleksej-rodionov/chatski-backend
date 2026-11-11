@@ -4,11 +4,12 @@ export type AuthUser = {
   username: string;
   passwordHash: string;
   emailVerified: boolean;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 };
 
-export type PublicUser = Omit<AuthUser, 'passwordHash'>;
+export type PublicUser = Omit<AuthUser, 'passwordHash' | 'tokenVersion'>;
 
 export type TokenPair = {
   accessToken: string;

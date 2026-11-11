@@ -160,8 +160,8 @@ describe('AuthService', () => {
     const dependencies = createDependencies();
     vi.mocked(dependencies.repository.findUserByEmail).mockResolvedValue({
       ...user,
-      tokensValidAfter: new Date('2026-11-11T12:00:00Z'),
-    } as AuthUser);
+      tokenVersion: 2,
+    });
 
     const result = await dependencies.service.login({
       email: user.email,

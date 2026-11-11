@@ -82,6 +82,7 @@ export class AuthService {
       username: input.username,
       passwordHash,
       emailVerified: false,
+      tokenVersion: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

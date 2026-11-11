@@ -30,17 +30,13 @@ function createDependencies() {
 }
 
 describe('UsersService', () => {
-  it('looks up the current user for the token issue time', async () => {
+  it('looks up the current user for the token version', async () => {
     const dependencies = createDependencies();
-    const tokenIssuedAt = new Date('2026-11-11T12:00:00Z');
 
-    await expect(
-      dependencies.service.findCurrentUser(currentUserId, tokenIssuedAt),
-    ).resolves.toEqual(currentUser);
-    expect(dependencies.repository.findPublicUserForToken).toHaveBeenCalledWith(
-      currentUserId,
-      tokenIssuedAt,
+    await expect(dependencies.service.findCurrentUser(currentUserId, 2)).resolves.toEqual(
+      currentUser,
     );
+    expect(dependencies.repository.findPublicUserForToken).toHaveBeenCalledWith(currentUserId, 2);
   });
 
   it('searches public users without exposing private fields', async () => {

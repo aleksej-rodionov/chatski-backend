@@ -85,7 +85,7 @@ async function authenticate(
     return null;
   }
 
-  const user = await users.findCurrentUser(payload.userId, payload.issuedAt);
+  const user = await users.findCurrentUser(payload.userId, payload.tokenVersion);
   return user ? {user, accessTokenExpiresAt: payload.expiresAt} : null;
 }
 

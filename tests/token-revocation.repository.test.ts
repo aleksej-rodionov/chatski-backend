@@ -33,7 +33,7 @@ describe('access token revocation', () => {
     vi.clearAllMocks();
   });
 
-  it('revokes tokens issued before a password reset, truncated to JWT second precision', async () => {
+  it('bumps the token version on password reset', async () => {
     const transaction = createTransaction();
     prismaMock.$transaction.mockImplementation(
       (callback: (client: typeof transaction) => unknown) => callback(transaction),
@@ -48,27 +48,18 @@ describe('access token revocation', () => {
     expect(resetUserId).toBe(userId);
     expect(transaction.user.update).toHaveBeenCalledWith({
       where: {id: userId},
-      data: {
-        passwordHash: 'new-password-hash',
-        tokensValidAfter: new Date('2026-11-11T12:00:00.000Z'),
-      },
+      data: {passwordHash: 'new-password-hash', tokenVersion: {increment: 1}},
     });
     expect(transaction.refreshToken.deleteMany).toHaveBeenCalledWith({where: {userId}});
   });
 
-  it('only finds users whose tokens were not revoked after the token was issued', async () => {
-    const tokenIssuedAt = new Date('2026-11-11T12:00:00Z');
+  it('only finds users whose current token version matches the token', async () => {
     prismaMock.user.findFirst.mockResolvedValue(null);
 
-    await expect(usersRepository.findPublicUserForToken(userId, tokenIssuedAt)).resolves.toBeNull();
+    await expect(usersRepository.findPublicUserForToken(userId, 1)).resolves.toBeNull();
 
     expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          id: userId,
-          OR: [{tokensValidAfter: null}, {tokensValidAfter: {lte: tokenIssuedAt}}],
-        },
-      }),
+      expect.objectContaining({where: {id: userId, tokenVersion: 1}}),
     );
   });
 });

@@ -15,7 +15,7 @@ export type AccessTokenPayload = {
   userId: string;
   email: string;
   username: string;
-  issuedAt: Date;
+  tokenVersion: number;
   expiresAt: Date;
 };
 
@@ -34,7 +34,7 @@ export class JwtTokenService implements TokenService {
   }
 
   createAccessToken(user: AuthUser): Promise<string> {
-    return new SignJWT({email: user.email, username: user.username})
+    return new SignJWT({email: user.email, username: user.username, ver: user.tokenVersion})
       .setProtectedHeader({alg: 'HS256', typ: 'JWT'})
       .setSubject(user.id)
       .setIssuedAt()
@@ -50,8 +50,8 @@ export class JwtTokenService implements TokenService {
         typeof payload.sub !== 'string' ||
         typeof payload.email !== 'string' ||
         typeof payload.username !== 'string' ||
-        typeof payload.iat !== 'number' ||
-        typeof payload.exp !== 'number'
+        typeof payload.exp !== 'number' ||
+        (payload.ver !== undefined && typeof payload.ver !== 'number')
       ) {
         return null;
       }
@@ -60,7 +60,8 @@ export class JwtTokenService implements TokenService {
         userId: payload.sub,
         email: payload.email,
         username: payload.username,
-        issuedAt: new Date(payload.iat * 1000),
+        // Tokens issued before versioning carry no claim and belong to version 0.
+        tokenVersion: payload.ver ?? 0,
         expiresAt: new Date(payload.exp * 1000),
       };
     } catch {

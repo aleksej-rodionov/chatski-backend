@@ -14,7 +14,7 @@ import {
 } from '../src/modules/realtime/realtime-server.js';
 import type {RealtimeMessageDispatcher} from '../src/modules/realtime/realtime-message-dispatcher.js';
 
-const tokenIssuedAt = new Date('2026-11-11T12:00:00Z');
+const tokenVersion = 2;
 
 const user: PublicUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
@@ -64,7 +64,7 @@ function createDependencies({tokenTtlMs = 15 * 60 * 1000} = {}) {
               userId: user.id,
               email: user.email,
               username: user.username,
-              issuedAt: tokenIssuedAt,
+              tokenVersion,
               expiresAt: new Date(Date.now() + tokenTtlMs),
             }
           : null,
@@ -147,7 +147,7 @@ describe('attachRealtimeServer', () => {
 
     await waitForClose(socket);
 
-    expect(dependencies.users.findCurrentUser).toHaveBeenCalledWith(user.id, tokenIssuedAt);
+    expect(dependencies.users.findCurrentUser).toHaveBeenCalledWith(user.id, tokenVersion);
     expect(dependencies.registry.count()).toBe(0);
   });
 
