@@ -91,7 +91,8 @@ docker compose down --volumes
 меняется переменной `API_PORT`.
 
 На сервере создайте `.env` из `.env.example` и задайте как минимум `POSTGRES_PASSWORD`,
-`JWT_ACCESS_SECRET`, `CLIENT_URL`, HTTPS `PASSWORD_RESET_URL` и настройки Mailgun.
+`JWT_ACCESS_SECRET`, `CLIENT_URL`, HTTPS `PASSWORD_RESET_URL`, `EMAIL_PROVIDER=mailgun` и
+настройки Mailgun.
 `DATABASE_URL`, `NODE_ENV`, `PORT` и `TRUST_PROXY_HOPS` задаёт сам compose.
 `POSTGRES_PASSWORD` подставляется в `DATABASE_URL` без экранирования, поэтому в нём
 допустимы только буквы и цифры, например `openssl rand -hex 32`.
