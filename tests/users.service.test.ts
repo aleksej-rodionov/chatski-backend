@@ -15,7 +15,7 @@ const currentUser = {
 
 function createDependencies() {
   const repository: UsersRepository = {
-    findPublicUserById: vi.fn(),
+    findPublicUserForToken: vi.fn().mockResolvedValue(currentUser),
     updateUsername: vi.fn().mockResolvedValue(currentUser),
     searchPublicUsers: vi.fn().mockResolvedValue([
       {
@@ -30,6 +30,19 @@ function createDependencies() {
 }
 
 describe('UsersService', () => {
+  it('looks up the current user for the token issue time', async () => {
+    const dependencies = createDependencies();
+    const tokenIssuedAt = new Date('2026-11-11T12:00:00Z');
+
+    await expect(
+      dependencies.service.findCurrentUser(currentUserId, tokenIssuedAt),
+    ).resolves.toEqual(currentUser);
+    expect(dependencies.repository.findPublicUserForToken).toHaveBeenCalledWith(
+      currentUserId,
+      tokenIssuedAt,
+    );
+  });
+
   it('searches public users without exposing private fields', async () => {
     const dependencies = createDependencies();
 

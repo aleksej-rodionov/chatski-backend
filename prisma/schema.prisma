@@ -13,6 +13,8 @@ model User {
   username             String                    @unique @db.VarChar(32)
   passwordHash         String                    @map("password_hash") @db.VarChar(255)
   emailVerified        Boolean                   @default(false) @map("email_verified")
+  /// Access tokens issued before this moment are rejected (set on password reset).
+  tokensValidAfter     DateTime?                 @map("tokens_valid_after") @db.Timestamptz(3)
   createdAt            DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
   refreshTokens        RefreshToken[]

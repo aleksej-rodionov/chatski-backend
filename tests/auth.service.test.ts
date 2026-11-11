@@ -156,6 +156,23 @@ describe('AuthService', () => {
     expect(result).toMatchObject({accessToken: 'access-token', refreshToken: refreshToken.value});
   });
 
+  it('does not expose internal user columns in auth responses', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.repository.findUserByEmail).mockResolvedValue({
+      ...user,
+      tokensValidAfter: new Date('2026-11-11T12:00:00Z'),
+    } as AuthUser);
+
+    const result = await dependencies.service.login({
+      email: user.email,
+      password: 'secure-password',
+    });
+
+    expect(Object.keys(result.user).sort()).toEqual(
+      ['createdAt', 'email', 'emailVerified', 'id', 'updatedAt', 'username'].sort(),
+    );
+  });
+
   it('rejects invalid login credentials', async () => {
     const dependencies = createDependencies();
     vi.mocked(dependencies.passwords.verify).mockResolvedValue(false);

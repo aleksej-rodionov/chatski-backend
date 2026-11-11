@@ -18,10 +18,12 @@ describe('JwtTokenService', () => {
   it('returns the access token expiry from a verified token', async () => {
     const tokens = new JwtTokenService();
     const issuedAt = Date.now();
+    const issuedAtSecond = Math.floor(issuedAt / 1000) * 1000;
 
     const payload = await tokens.verifyAccessToken(await tokens.createAccessToken(user));
 
     expect(payload).toMatchObject({userId: user.id, email: user.email, username: user.username});
+    expect(Math.abs(payload!.issuedAt.getTime() - issuedAtSecond)).toBeLessThanOrEqual(1000);
     const expectedExpiry = issuedAt + env.ACCESS_TOKEN_TTL_SECONDS * 1000;
     expect(Math.abs(payload!.expiresAt.getTime() - expectedExpiry)).toBeLessThan(2000);
   });

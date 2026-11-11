@@ -191,6 +191,9 @@ Request:
 
 Response `204`.
 
+После сброса все refresh tokens пользователя удаляются, ранее выданные access tokens перестают
+приниматься REST и WebSocket, а открытые WebSocket-соединения закрываются с кодом `4001`.
+
 ## Users and profile
 
 ### `GET /users/me`

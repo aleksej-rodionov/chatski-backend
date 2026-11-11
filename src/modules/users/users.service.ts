@@ -15,7 +15,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export interface UsersService {
-  findCurrentUser(id: string): Promise<PublicUser | null>;
+  findCurrentUser(id: string, tokenIssuedAt: Date): Promise<PublicUser | null>;
   updateProfile(id: string, input: UpdateProfileInput): Promise<PublicUser>;
   searchUsers(currentUserId: string, query: SearchUsersQuery): Promise<PublicSearchUser[]>;
 }
@@ -23,8 +23,8 @@ export interface UsersService {
 export class DefaultUsersService implements UsersService {
   constructor(private readonly repository: UsersRepository) {}
 
-  findCurrentUser(id: string): Promise<PublicUser | null> {
-    return this.repository.findPublicUserById(id);
+  findCurrentUser(id: string, tokenIssuedAt: Date): Promise<PublicUser | null> {
+    return this.repository.findPublicUserForToken(id, tokenIssuedAt);
   }
 
   async updateProfile(id: string, input: UpdateProfileInput): Promise<PublicUser> {

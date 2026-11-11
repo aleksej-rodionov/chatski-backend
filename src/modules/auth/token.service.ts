@@ -15,6 +15,7 @@ export type AccessTokenPayload = {
   userId: string;
   email: string;
   username: string;
+  issuedAt: Date;
   expiresAt: Date;
 };
 
@@ -49,6 +50,7 @@ export class JwtTokenService implements TokenService {
         typeof payload.sub !== 'string' ||
         typeof payload.email !== 'string' ||
         typeof payload.username !== 'string' ||
+        typeof payload.iat !== 'number' ||
         typeof payload.exp !== 'number'
       ) {
         return null;
@@ -58,6 +60,7 @@ export class JwtTokenService implements TokenService {
         userId: payload.sub,
         email: payload.email,
         username: payload.username,
+        issuedAt: new Date(payload.iat * 1000),
         expiresAt: new Date(payload.exp * 1000),
       };
     } catch {

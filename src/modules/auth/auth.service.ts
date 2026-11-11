@@ -42,8 +42,16 @@ const INVALID_PASSWORD_RESET_TOKEN = new AppError(
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
-function toPublicUser({passwordHash: _passwordHash, ...user}: AuthUser): PublicUser {
-  return user;
+// Pick fields explicitly so internal user columns never leak into API responses.
+function toPublicUser({
+  id,
+  email,
+  username,
+  emailVerified,
+  createdAt,
+  updatedAt,
+}: AuthUser): PublicUser {
+  return {id, email, username, emailVerified, createdAt, updatedAt};
 }
 
 function isUniqueConstraintError(error: unknown): boolean {

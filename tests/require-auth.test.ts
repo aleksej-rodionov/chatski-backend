@@ -6,6 +6,8 @@ import type {TokenService} from '../src/modules/auth/token.service.js';
 import type {UsersService} from '../src/modules/users/users.service.js';
 import {createRequireAuth} from '../src/shared/http/require-auth.js';
 
+const tokenIssuedAt = new Date('2026-11-11T12:00:00Z');
+
 const user: PublicUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
   email: 'user@example.com',
@@ -22,6 +24,7 @@ function createDependencies() {
       userId: user.id,
       email: user.email,
       username: user.username,
+      issuedAt: tokenIssuedAt,
       expiresAt: new Date('2099-01-01T00:00:00Z'),
     }),
     createRefreshToken: vi.fn(),
@@ -75,7 +78,7 @@ describe('requireAuth', () => {
     expect(dependencies.users.findCurrentUser).not.toHaveBeenCalled();
   });
 
-  it('rejects valid tokens for missing users', async () => {
+  it('rejects valid tokens for missing users or tokens revoked by a password reset', async () => {
     const dependencies = createDependencies();
     vi.mocked(dependencies.users.findCurrentUser).mockResolvedValue(null);
 
@@ -85,7 +88,7 @@ describe('requireAuth', () => {
       dependencies.next,
     );
 
-    expect(dependencies.users.findCurrentUser).toHaveBeenCalledWith(user.id);
+    expect(dependencies.users.findCurrentUser).toHaveBeenCalledWith(user.id, tokenIssuedAt);
     expect(dependencies.next).toHaveBeenCalledWith(
       expect.objectContaining({statusCode: 401, code: 'INVALID_ACCESS_TOKEN'}),
     );

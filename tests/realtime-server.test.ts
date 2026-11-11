@@ -14,6 +14,8 @@ import {
 } from '../src/modules/realtime/realtime-server.js';
 import type {RealtimeMessageDispatcher} from '../src/modules/realtime/realtime-message-dispatcher.js';
 
+const tokenIssuedAt = new Date('2026-11-11T12:00:00Z');
+
 const user: PublicUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
   email: 'user@example.com',
@@ -62,6 +64,7 @@ function createDependencies({tokenTtlMs = 15 * 60 * 1000} = {}) {
               userId: user.id,
               email: user.email,
               username: user.username,
+              issuedAt: tokenIssuedAt,
               expiresAt: new Date(Date.now() + tokenTtlMs),
             }
           : null,
@@ -134,6 +137,18 @@ describe('attachRealtimeServer', () => {
 
     expect(dependencies.registry.count()).toBe(0);
     expect(dependencies.dispatcher.handle).not.toHaveBeenCalled();
+  });
+
+  it('rejects tokens revoked by a password reset', async () => {
+    const dependencies = createDependencies();
+    vi.mocked(dependencies.users.findCurrentUser).mockResolvedValue(null);
+    realtimeServer = attachRealtimeServer(server, dependencies);
+    const socket = connect(baseUrl);
+
+    await waitForClose(socket);
+
+    expect(dependencies.users.findCurrentUser).toHaveBeenCalledWith(user.id, tokenIssuedAt);
+    expect(dependencies.registry.count()).toBe(0);
   });
 
   it('ignores access tokens passed in the query string', async () => {

@@ -43,7 +43,7 @@ export function createRequireAuth(tokens: TokenService, users: UsersService): Re
       return;
     }
 
-    const user = await users.findCurrentUser(payload.userId);
+    const user = await users.findCurrentUser(payload.userId, payload.issuedAt);
     if (!user) {
       next(INVALID_ACCESS_TOKEN);
       return;

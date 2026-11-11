@@ -109,7 +109,12 @@ export const authRepository: AuthRepository = {
         return null;
       }
 
-      await transaction.user.update({where: {id: token.userId}, data: {passwordHash}});
+      // JWT iat has second precision: truncate so a login later in the same second stays valid.
+      const tokensValidAfter = new Date(Math.floor(now.getTime() / 1000) * 1000);
+      await transaction.user.update({
+        where: {id: token.userId},
+        data: {passwordHash, tokensValidAfter},
+      });
       await transaction.refreshToken.deleteMany({where: {userId: token.userId}});
       return token.userId;
     }),
