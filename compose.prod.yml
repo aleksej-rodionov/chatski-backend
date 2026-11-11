@@ -8,6 +8,7 @@ x-logging: &logging
     max-size: 10m
     max-file: '3'
 
+# POSTGRES_PASSWORD goes into the URL unencoded, so it must be URL-safe (openssl rand -hex 32).
 x-database-env: &database-env
   DATABASE_URL: postgresql://${POSTGRES_USER:-chatski}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-chatski}
 
