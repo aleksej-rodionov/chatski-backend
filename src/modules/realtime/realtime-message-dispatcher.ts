@@ -4,6 +4,12 @@ import {
   type ConversationsService,
 } from '../conversations/conversations.service.js';
 import {AppError} from '../../shared/errors/app-error.js';
+import {
+  messageRateLimitCounter,
+  TOO_MANY_REQUESTS,
+  userRateLimitKey,
+  type RateLimitCounter,
+} from '../../shared/http/rate-limit.js';
 import type {RealtimeConnection} from './realtime-connection-registry.js';
 import {realtimeSendMessageSchema} from './realtime.schemas.js';
 
@@ -19,7 +25,10 @@ const INTERNAL_SERVER_ERROR = new AppError(
 );
 
 export class RealtimeMessageDispatcher {
-  constructor(private readonly conversations: ConversationsService) {}
+  constructor(
+    private readonly conversations: ConversationsService,
+    private readonly messageRateLimit: RateLimitCounter = messageRateLimitCounter,
+  ) {}
 
   async handle(
     user: PublicUser,
@@ -29,6 +38,11 @@ export class RealtimeMessageDispatcher {
     const parsed = this.parseMessage(rawMessage);
     if (!parsed.success) {
       this.sendError(connection, INVALID_REALTIME_MESSAGE);
+      return;
+    }
+
+    if (!this.messageRateLimit.consume(userRateLimitKey(user.id)).allowed) {
+      this.sendError(connection, TOO_MANY_REQUESTS, parsed.data.requestId);
       return;
     }
 

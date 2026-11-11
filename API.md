@@ -24,6 +24,11 @@ Authorization: Bearer <accessToken>
 }
 ```
 
+- Rate limits возвращают `429 RATE_LIMIT_EXCEEDED` с заголовком `Retry-After`. Auth endpoints
+  ограничены по IP. Отправка сообщений (REST и WebSocket вместе) и создание conversations
+  (`POST /conversations`, `POST /conversations/direct`) ограничены по пользователю; лимиты
+  настраиваются через `MESSAGE_RATE_LIMIT_*` и `CONVERSATION_RATE_LIMIT_*`.
+
 ## Health
 
 ### `GET /health`
@@ -488,11 +493,15 @@ Response `204`.
 WebSocket endpoint:
 
 ```text
-ws://localhost:3000/ws?accessToken=<accessToken>
+ws://localhost:3000/ws
+Authorization: Bearer <accessToken>
 ```
 
-Подключение требует валидный access token. Пользователь должен быть участником
-conversation, чтобы отправлять сообщения в него.
+Подключение требует валидный access token в заголовке `Authorization`; токен в query string
+не принимается. Пользователь должен быть участником conversation, чтобы отправлять сообщения в него.
+
+Сервер закрывает соединение с кодом `4001`, когда истекает access token или пароль пользователя
+сброшен. Клиент должен обновить токен через `POST /auth/refresh` и переподключиться.
 
 ### Client event: `message.send`
 

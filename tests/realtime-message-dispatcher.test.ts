@@ -5,6 +5,7 @@ import type {ConversationsService} from '../src/modules/conversations/conversati
 import type {PublicMessage} from '../src/modules/conversations/conversations.types.js';
 import {RealtimeMessageDispatcher} from '../src/modules/realtime/realtime-message-dispatcher.js';
 import {NotFoundError} from '../src/shared/errors/not-found-error.js';
+import {createRateLimitCounter} from '../src/shared/http/rate-limit.js';
 
 const sender: PublicUser = {
   id: '2aabf02b-10ea-4e62-bef0-9bcb6123c652',
@@ -145,5 +146,32 @@ describe('RealtimeMessageDispatcher', () => {
     expect(senderConnection.send).toHaveBeenCalledWith(
       expect.stringContaining('"code":"NOT_FOUND"'),
     );
+  });
+
+  it('rejects messages above the per-user rate limit without persisting them', async () => {
+    const conversations = createConversationsService();
+    const dispatcher = new RealtimeMessageDispatcher(
+      conversations,
+      createRateLimitCounter({windowMs: 60_000, maxRequests: 1}),
+    );
+    const connection = createConnection();
+    const rawMessage = (requestId: string) =>
+      JSON.stringify({
+        type: 'message.send',
+        conversationId,
+        clientMessageId: message.clientMessageId,
+        content: 'Hello over websocket',
+        requestId,
+      });
+
+    await dispatcher.handle(sender, connection, rawMessage('request-1'));
+    await dispatcher.handle(sender, connection, rawMessage('request-2'));
+
+    expect(conversations.sendMessage).toHaveBeenCalledOnce();
+    expect(JSON.parse(connection.send.mock.lastCall?.[0] as string)).toEqual({
+      type: 'error',
+      error: {code: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests, please try again later'},
+      requestId: 'request-2',
+    });
   });
 });

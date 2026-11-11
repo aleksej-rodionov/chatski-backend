@@ -3,13 +3,25 @@ export interface RealtimeConnection {
   send(data: string): void;
 }
 
+export interface ClosableRealtimeConnection extends RealtimeConnection {
+  close(code?: number, reason?: string): void;
+}
+
+export interface RealtimeSessionTerminator {
+  closeUserConnections(userId: string, code: number, reason: string): void;
+}
+
+/** Close code telling clients to refresh their session before reconnecting. */
+export const REALTIME_UNAUTHORIZED_CLOSE_CODE = 4001;
+
 const OPEN_READY_STATE = 1;
 
-export class RealtimeConnectionRegistry {
-  private readonly connectionsByUserId = new Map<string, Set<RealtimeConnection>>();
+export class RealtimeConnectionRegistry implements RealtimeSessionTerminator {
+  private readonly connectionsByUserId = new Map<string, Set<ClosableRealtimeConnection>>();
 
-  add(userId: string, connection: RealtimeConnection): () => void {
-    const connections = this.connectionsByUserId.get(userId) ?? new Set<RealtimeConnection>();
+  add(userId: string, connection: ClosableRealtimeConnection): () => void {
+    const connections =
+      this.connectionsByUserId.get(userId) ?? new Set<ClosableRealtimeConnection>();
     connections.add(connection);
     this.connectionsByUserId.set(userId, connections);
 
@@ -37,6 +49,17 @@ export class RealtimeConnectionRegistry {
     }
   }
 
+  closeUserConnections(userId: string, code: number, reason: string): void {
+    const connections = this.connectionsByUserId.get(userId);
+    if (!connections) {
+      return;
+    }
+
+    for (const connection of [...connections]) {
+      connection.close(code, reason);
+    }
+  }
+
   count(userId?: string): number {
     if (userId) {
       return this.connectionsByUserId.get(userId)?.size ?? 0;
@@ -48,7 +71,7 @@ export class RealtimeConnectionRegistry {
     );
   }
 
-  private remove(userId: string, connection: RealtimeConnection): void {
+  private remove(userId: string, connection: ClosableRealtimeConnection): void {
     const connections = this.connectionsByUserId.get(userId);
     if (!connections) {
       return;

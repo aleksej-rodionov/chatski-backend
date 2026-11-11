@@ -22,6 +22,7 @@ function createDependencies() {
       userId: user.id,
       email: user.email,
       username: user.username,
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     }),
     createRefreshToken: vi.fn(),
     hashRefreshToken: vi.fn(),

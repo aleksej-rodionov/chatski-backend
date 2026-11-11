@@ -20,7 +20,8 @@ export interface AuthRepository {
   replaceActionToken(userId: string, token: NewActionToken): Promise<void>;
   verifyEmail(tokenHash: string, now: Date): Promise<boolean>;
   hasValidPasswordResetToken(tokenHash: string, now: Date): Promise<boolean>;
-  resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
+  /** Returns the id of the user whose password was reset, or null for an unusable token. */
+  resetPassword(tokenHash: string, passwordHash: string, now: Date): Promise<string | null>;
 }
 
 export const authRepository: AuthRepository = {
@@ -100,16 +101,16 @@ export const authRepository: AuthRepository = {
       const token = await transaction.actionToken.findUnique({where: {tokenHash}});
 
       if (!token || token.purpose !== 'PASSWORD_RESET' || token.expiresAt <= now) {
-        return false;
+        return null;
       }
 
       const deleted = await transaction.actionToken.deleteMany({where: {id: token.id}});
       if (deleted.count !== 1) {
-        return false;
+        return null;
       }
 
       await transaction.user.update({where: {id: token.userId}, data: {passwordHash}});
       await transaction.refreshToken.deleteMany({where: {userId: token.userId}});
-      return true;
+      return token.userId;
     }),
 };

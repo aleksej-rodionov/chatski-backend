@@ -6,6 +6,7 @@ function createConnection(readyState = 1) {
   return {
     readyState,
     send: vi.fn(),
+    close: vi.fn(),
   };
 }
 
@@ -38,5 +39,22 @@ describe('RealtimeConnectionRegistry', () => {
     expect(targetConnection.send).toHaveBeenCalledOnce();
     expect(closedTargetConnection.send).not.toHaveBeenCalled();
     expect(otherConnection.send).not.toHaveBeenCalled();
+  });
+
+  it('closes all connections of one user only', () => {
+    const registry = new RealtimeConnectionRegistry();
+    const firstConnection = createConnection();
+    const secondConnection = createConnection();
+    const otherConnection = createConnection();
+    registry.add('user-1', firstConnection);
+    registry.add('user-1', secondConnection);
+    registry.add('user-2', otherConnection);
+
+    registry.closeUserConnections('user-1', 4001, 'Password was reset');
+    registry.closeUserConnections('missing-user', 4001, 'Password was reset');
+
+    expect(firstConnection.close).toHaveBeenCalledWith(4001, 'Password was reset');
+    expect(secondConnection.close).toHaveBeenCalledWith(4001, 'Password was reset');
+    expect(otherConnection.close).not.toHaveBeenCalled();
   });
 });
