@@ -83,3 +83,24 @@ custom scheme или HTTP URL завершается ошибкой валида
 ```bash
 docker compose down --volumes
 ```
+
+## Production
+
+`compose.prod.yml` поднимает PostgreSQL без публичного порта, одноразовый сервис
+`prisma migrate deploy` и API на `127.0.0.1:3000` для nginx на хосте. Порт на хосте
+меняется переменной `API_PORT`.
+
+На сервере создайте `.env` из `.env.example` и задайте как минимум `POSTGRES_PASSWORD`
+(например, `openssl rand -hex 32`), `JWT_ACCESS_SECRET`, `CLIENT_URL`, HTTPS
+`PASSWORD_RESET_URL` и настройки Mailgun. `DATABASE_URL`, `NODE_ENV`, `PORT` и
+`TRUST_PROXY_HOPS` задаёт сам compose.
+
+```bash
+docker compose -f compose.prod.yml up -d --build
+```
+
+Миграции применяются перед каждым стартом API. Логи API:
+
+```bash
+docker compose -f compose.prod.yml logs -f api
+```

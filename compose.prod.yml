@@ -1,0 +1,66 @@
+# Production stack: nginx on the host proxies to the API published on 127.0.0.1.
+# Usage: docker compose -f compose.prod.yml up -d --build
+name: chatski
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+x-database-env: &database-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-chatski}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-chatski}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chatski}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-chatski}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    stop_grace_period: 10s
+    logging: *logging
+
+  migrate:
+    build:
+      context: .
+      target: build
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment: *database-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    logging: *logging
+
+  api:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *database-env
+      NODE_ENV: production
+      PORT: '3000'
+      # nginx on the host is the only proxy in front of the API.
+      TRUST_PROXY_HOPS: '1'
+    ports:
+      - '127.0.0.1:${API_PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 15s
+    logging: *logging
+
+volumes:
+  postgres_data:
