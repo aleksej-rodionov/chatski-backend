@@ -21,6 +21,7 @@ const user: AuthUser = {
   username: 'chatski_user',
   passwordHash: 'hashed-password',
   emailVerified: true,
+  tokenVersion: 1,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
@@ -152,6 +153,7 @@ describe('AuthService', () => {
     expect(dependencies.repository.saveRefreshToken).toHaveBeenCalledWith(user.id, {
       tokenHash: refreshToken.hash,
       expiresAt: refreshToken.expiresAt,
+      tokenVersion: user.tokenVersion,
     });
     expect(result).toMatchObject({accessToken: 'access-token', refreshToken: refreshToken.value});
   });

@@ -118,6 +118,7 @@ export class AuthService {
     await this.repository.saveRefreshToken(user.id, {
       tokenHash: refreshToken.hash,
       expiresAt: refreshToken.expiresAt,
+      tokenVersion: user.tokenVersion,
     });
     return this.response(user, refreshToken.value);
   }

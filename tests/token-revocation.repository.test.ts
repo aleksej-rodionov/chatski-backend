@@ -62,4 +62,54 @@ describe('access token revocation', () => {
       expect.objectContaining({where: {id: userId, tokenVersion: 1}}),
     );
   });
+
+  describe('refresh rotation', () => {
+    function createRotationTransaction(tokenVersion: number, userTokenVersion: number) {
+      return {
+        refreshToken: {
+          create: vi.fn().mockResolvedValue({}),
+          deleteMany: vi.fn().mockResolvedValue({count: 1}),
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'refresh-id',
+            userId,
+            tokenVersion,
+            expiresAt: new Date('2099-01-01T00:00:00Z'),
+            user: {id: userId, emailVerified: true, tokenVersion: userTokenVersion},
+          }),
+        },
+      };
+    }
+
+    const replacement = {
+      tokenHash: 'replacement-hash',
+      expiresAt: new Date('2099-02-01T00:00:00Z'),
+    };
+
+    it('carries the token version into the replacement token', async () => {
+      const transaction = createRotationTransaction(2, 2);
+      prismaMock.$transaction.mockImplementation(
+        (callback: (client: typeof transaction) => unknown) => callback(transaction),
+      );
+
+      await expect(
+        authRepository.rotateRefreshToken('current-hash', replacement, new Date()),
+      ).resolves.toMatchObject({id: userId, tokenVersion: 2});
+      expect(transaction.refreshToken.create).toHaveBeenCalledWith({
+        data: {...replacement, tokenVersion: 2, userId},
+      });
+    });
+
+    it('rejects a refresh token issued before the last password reset', async () => {
+      const transaction = createRotationTransaction(1, 2);
+      prismaMock.$transaction.mockImplementation(
+        (callback: (client: typeof transaction) => unknown) => callback(transaction),
+      );
+
+      await expect(
+        authRepository.rotateRefreshToken('current-hash', replacement, new Date()),
+      ).resolves.toBeNull();
+      expect(transaction.refreshToken.deleteMany).not.toHaveBeenCalled();
+      expect(transaction.refreshToken.create).not.toHaveBeenCalled();
+    });
+  });
 });

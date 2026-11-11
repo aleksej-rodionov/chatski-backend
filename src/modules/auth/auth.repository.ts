@@ -6,11 +6,12 @@ export type ActionTokenPurpose = 'EMAIL_VERIFICATION' | 'PASSWORD_RESET';
 type NewUser = Pick<AuthUser, 'id' | 'email' | 'username' | 'passwordHash'>;
 type NewRefreshToken = {tokenHash: string; expiresAt: Date};
 type NewActionToken = NewRefreshToken & {purpose: ActionTokenPurpose};
+type IssuedRefreshToken = NewRefreshToken & {tokenVersion: number};
 
 export interface AuthRepository {
   createUserWithActionToken(user: NewUser, token: NewActionToken): Promise<AuthUser>;
   findUserByEmail(email: string): Promise<AuthUser | null>;
-  saveRefreshToken(userId: string, token: NewRefreshToken): Promise<void>;
+  saveRefreshToken(userId: string, token: IssuedRefreshToken): Promise<void>;
   rotateRefreshToken(
     currentHash: string,
     replacement: NewRefreshToken,
@@ -45,7 +46,14 @@ export const authRepository: AuthRepository = {
         include: {user: true},
       });
 
-      if (!current || !current.user.emailVerified || current.expiresAt <= now) {
+      // A token issued before the user's last password reset must not mint new sessions, even if
+      // it was inserted concurrently with the reset and escaped its refresh-token cleanup.
+      if (
+        !current ||
+        !current.user.emailVerified ||
+        current.expiresAt <= now ||
+        current.tokenVersion !== current.user.tokenVersion
+      ) {
         return null;
       }
 
@@ -57,7 +65,9 @@ export const authRepository: AuthRepository = {
         return null;
       }
 
-      await transaction.refreshToken.create({data: {...replacement, userId: current.userId}});
+      await transaction.refreshToken.create({
+        data: {...replacement, tokenVersion: current.tokenVersion, userId: current.userId},
+      });
       return current.user;
     }),
 
