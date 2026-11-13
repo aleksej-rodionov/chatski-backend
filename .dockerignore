@@ -1,0 +1,16 @@
+# Keep the build context to what `yarn build` needs; secrets never enter the image.
+.git
+.github
+.yarn/cache
+.yarn/install-state.gz
+node_modules
+dist
+coverage
+src/generated
+.env
+.env.*
+docs
+postman
+tests
+*.log
+.DS_Store
