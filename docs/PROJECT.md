@@ -3,7 +3,7 @@
 ## Product
 
 Chatski Backend is the REST and WebSocket API of a portfolio messenger. Its main client is
-Chatski Mobile (`/Users/alexeyrodionov/Documents/GitHub/chatski-mobile`).
+Chatski Mobile ([aleksej-rodionov/chatski-mobile](https://github.com/aleksej-rodionov/chatski-mobile)).
 
 ## Current platform baseline
 
@@ -23,7 +23,8 @@ Chatski Mobile (`/Users/alexeyrodionov/Documents/GitHub/chatski-mobile`).
   inject fakes instead of touching the database.
 - Validate request bodies, queries, params, WebSocket events and environment config with Zod.
   Application code reads the environment only through `src/config/env.ts`.
-- Throw `AppError` with a stable `code`; the central error handler formats every error response.
+- Throw `AppError` with a stable `code`. The central Express error handler formats REST error
+  responses; the realtime dispatcher formats WebSocket error frames.
 - Schema changes go through a Prisma migration in `prisma/migrations`. `src/generated/prisma` is
   generated and never edited by hand.
 - Realtime events are published only after the database write succeeds. A publish failure is
