@@ -13,8 +13,6 @@ repository as the source of truth for API contracts.
 - Express 5 for REST, `ws` for WebSocket on the same HTTP server
 - Prisma 7 with the `pg` adapter and PostgreSQL
 - Zod 4, pino, Vitest
-- Development branch: `dev`
-- Feature branches and pull requests target `dev`
 
 ## Architecture decisions
 
@@ -42,8 +40,10 @@ repository as the source of truth for API contracts.
 ## Backend invariants
 
 - REST and WebSocket auth use `Authorization: Bearer <accessToken>`; `/ws` ignores query tokens.
-- Errors use `{ error: { code, message, requestId } }`; `requestId` echoes `x-request-id` or is
-  generated.
+- REST errors use `{ error: { code, message, requestId } }`; `requestId` echoes `x-request-id` or
+  is generated.
+- WebSocket errors are sent as `{ type: "error", error: { code, message }, requestId }`, where
+  `requestId` is the optional client value from the failed event.
 - Login requires a verified email.
 - Resend-verification and forgot-password return `202` whether or not the account exists.
 - Refresh tokens rotate on every refresh. Access and refresh tokens carry the user's
@@ -55,8 +55,12 @@ repository as the source of truth for API contracts.
   send returns the stored message with `200` and publishes no new `message.created`.
 - A deduplicated WebSocket send is answered with `message.ack` to the sender only.
 - Message history uses the pair `beforeCreatedAt` and `beforeId` as its cursor; deletion is soft.
-- Auth endpoints are rate limited per IP. Message sends (REST and WebSocket share one budget) and
-  conversation creation are rate limited per user. Limits return `429` with `Retry-After`.
+- Register, login, resend-verification, forgot-password and reset-password are rate limited per
+  IP; refresh, logout and verify-email are not.
+- Message sends (REST and WebSocket share one budget) and conversation creation are rate limited
+  per user.
+- A REST rate limit returns `429 RATE_LIMIT_EXCEEDED` with `Retry-After`. A WebSocket send over the
+  limit gets an error frame with code `RATE_LIMIT_EXCEEDED` and no retry delay.
 - Other users' email addresses are never exposed in search, conversation, message or realtime
   DTOs.
 - Production config rejects the example `JWT_ACCESS_SECRET` and a non-HTTPS
