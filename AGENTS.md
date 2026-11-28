@@ -49,7 +49,8 @@ Code:
   [backend invariants](docs/PROJECT.md#backend-invariants).
 - Flag API endpoints, fields or events that the issue does not justify.
 - Tests prove the changed behavior; existing tests are not weakened or removed to make checks pass.
-- No secrets, tokens, or other users' personal data in logs, responses, or source code.
+- No secrets, tokens, or other users' personal data in logs, responses, or source code. The only
+  exception is the development-only `EMAIL_PROVIDER=local` sink, which logs email action links.
 
 Docs:
 

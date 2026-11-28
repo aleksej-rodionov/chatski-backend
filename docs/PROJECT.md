@@ -20,7 +20,8 @@ Chatski Mobile ([aleksej-rodionov/chatski-mobile](https://github.com/aleksej-rod
   `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with Zod request schemas in
   `*.schemas.ts` and DTO types in `*.types.ts`. Add only the layers a module needs: `health` has a
   router and controller, `realtime` has its own server, dispatcher, registry and publisher.
-- Only repositories talk to Prisma. Multi-step writes run in `prisma.$transaction`.
+- Only repositories query or write data through Prisma; `src/server.ts` only disconnects it on
+  shutdown. Multi-step writes run in `prisma.$transaction`.
 - Services receive dependencies through the constructor and export a default instance. Unit tests
   inject fakes instead of touching the database.
 - Validate request bodies, queries, params, WebSocket events and environment config with Zod.
