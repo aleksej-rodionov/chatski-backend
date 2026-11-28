@@ -16,8 +16,10 @@ Chatski Mobile ([aleksej-rodionov/chatski-mobile](https://github.com/aleksej-rod
 ## Architecture decisions
 
 - Cross-cutting infrastructure lives in `src/shared`, app wiring in `src/app`.
-- Modules follow `*.router.ts` → `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with
-  Zod request schemas in `*.schemas.ts` and DTO types in `*.types.ts`.
+- REST modules with persistence (`auth`, `users`, `conversations`) follow `*.router.ts` →
+  `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with Zod request schemas in
+  `*.schemas.ts` and DTO types in `*.types.ts`. Add only the layers a module needs: `health` has a
+  router and controller, `realtime` has its own server, dispatcher, registry and publisher.
 - Only repositories talk to Prisma. Multi-step writes run in `prisma.$transaction`.
 - Services receive dependencies through the constructor and export a default instance. Unit tests
   inject fakes instead of touching the database.
