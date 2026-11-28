@@ -3,8 +3,7 @@
 ## Product
 
 Chatski Backend is the REST and WebSocket API of a portfolio messenger. Its main client is
-Chatski Mobile (`/Users/alexeyrodionov/Documents/GitHub/chatski-mobile`), which treats this
-repository as the source of truth for API contracts.
+Chatski Mobile (`/Users/alexeyrodionov/Documents/GitHub/chatski-mobile`).
 
 ## Current platform baseline
 
@@ -16,8 +15,7 @@ repository as the source of truth for API contracts.
 
 ## Architecture decisions
 
-- Keep a modular monolith: feature code lives in `src/modules/<module>`, cross-cutting
-  infrastructure in `src/shared`, app wiring in `src/app`.
+- Cross-cutting infrastructure lives in `src/shared`, app wiring in `src/app`.
 - Modules follow `*.router.ts` → `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with
   Zod request schemas in `*.schemas.ts` and DTO types in `*.types.ts`.
 - Only repositories talk to Prisma. Multi-step writes run in `prisma.$transaction`.
@@ -46,8 +44,9 @@ repository as the source of truth for API contracts.
   `requestId` is the optional client value from the failed event.
 - Login requires a verified email.
 - Resend-verification and forgot-password return `202` whether or not the account exists.
-- Refresh tokens rotate on every refresh. Access and refresh tokens carry the user's
-  `tokenVersion`; password reset increments it, which revokes all issued tokens.
+- Refresh tokens are opaque and rotate on every refresh. The user's `tokenVersion` is a claim in
+  the access token and a column on the stored refresh token record; password reset increments it,
+  which revokes all issued tokens.
 - The server closes `/ws` with code `4001` when the access token expires or the password is reset.
 - A user who is not a participant gets `404` for the conversation and its messages.
 - Direct conversations are unique per user pair and cannot gain participants.
