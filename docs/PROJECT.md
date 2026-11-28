@@ -47,7 +47,8 @@ Chatski Mobile ([aleksej-rodionov/chatski-mobile](https://github.com/aleksej-rod
 - WebSocket errors are sent as `{ type: "error", error: { code, message }, requestId }`, where
   `requestId` is the optional client value from the failed event.
 - Login requires a verified email.
-- Resend-verification and forgot-password return `202` whether or not the account exists.
+- Resend-verification and forgot-password return `202` whether or not the account exists. Known
+  gap: if the email provider fails for an existing account, the error surfaces as `500`.
 - Refresh tokens are opaque and rotate on every refresh. The user's `tokenVersion` is a claim in
   the access token and a column on the stored refresh token record; password reset increments it,
   which revokes all issued tokens.
